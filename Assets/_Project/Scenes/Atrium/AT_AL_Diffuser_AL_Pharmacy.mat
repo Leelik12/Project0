@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: AT_AL_Diffuser_AL_Pharmacy
+  m_Shader: {fileID: 4800000, guid: e4996da04a964c19afdbfb2900b271d1, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: cb1edb3cc5f15c11ab63afa2224418fc, type: 3}
+        m_Scale: {x: 0.46826172, y: 0.25341797}
+        m_Offset: {x: 0.50805664, y: 0.7385254}
+    - _EmissionMap:
+        m_Texture: {fileID: 2800000, guid: 51d3942712d35e07a5df31a119e638c0, type: 3}
+        m_Scale: {x: 0.46826172, y: 0.25341797}
+        m_Offset: {x: 0.50805664, y: 0.7385254}
+    m_Ints: []
+    m_Floats:
+    - _Gain: 2.35
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

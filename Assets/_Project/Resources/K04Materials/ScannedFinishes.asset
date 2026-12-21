@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f15dd21f1cf4f9e847a82c8c1fc311b, type: 3}
+  m_Name: ScannedFinishes
+  m_EditorClassIdentifier: Assembly-CSharp::SecurityChamberFinishLibrary
+  sheetSteel: {fileID: 2100000, guid: fae9dbab01d95809bfacbdac7c11a0c2, type: 2}
+  layeredConcrete: {fileID: 2100000, guid: 76e6e4e44fe55a6fa7694c8fbdd3d8bd, type: 2}
