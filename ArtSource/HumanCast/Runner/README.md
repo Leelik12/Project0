@@ -1,0 +1,10 @@
+# Redline / R-07 — Night Transit courier
+Human game character authored in Blender 5.1.2 on the local Blender MCP. The long red ponytail, bare face, complete zipping jacket with both full sleeves, fitted running layers, visible left-hand prosthesis and small unilateral temple implant are intentional. The old robot assembly is not used as a body source.
+
+**Deliverables**: Runner.blend (editable), RL07_Full.png, RL07_Portrait.png and RL07_Hand.png (Blender Cycles, not concepts), Surface/ (real UV image maps). The character export selection is the Runner_Export collection. Runner_AnatomyBindReference is the hidden full original-indexed body for the shared deformation pipeline, not a second render mesh. Geometry in metres, Blender +Z up, -Y towards camera. Preserve the existing game animator and colliders.
+
+**Rebuild**: See ../Shared/PROVENANCE.md for the CC0 archive. Run prepare_surfaces.py with the bundled Blender Python (NumPy and OpenImageIO) on Windows; it invokes letter_patch.ps1 for the fictional patch. Run build_runner.py in an empty scene through the installed Blender MCP (run_mcp.py expects the local server on port 9876); use render_runner.py on Runner.blend with Blender background mode for the three review renders. The shared export_street_human.py handles skinning and Unity packing.
+
+asset_manifest.json lists upstream sources. Official MakeHuman young adult female body morphs (Asian/Caucasian 75/25 blend), R-07 facial edit, original image-texture color grades and authored details are deliberately separated from the stock garment topology. No external concept art or screenshots are used as model textures.
+
+**Face pass**: The neutral eyelids, cheek outline and closed neutral lips are shaped on the 3D source. refine_face_surfaces.py writes the existing skin atlas with face-local coloration and prepares warm hazel eyes, soft-stroke eyebrows and lashes, and an auburn hair texture. The colored eyeball meshes are opaque; the untextured transparent cornea-shell islands are excluded from export so they cannot occlude the iris in-game. The coat, trousers and trainers use the pre-face-fit base.
