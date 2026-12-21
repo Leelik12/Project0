@@ -45,7 +45,7 @@ public class EnemyBurn : MonoBehaviour
         if (Time.time < nextTick) return;
 
         nextTick = Time.time + TickInterval;
-        float dealt = damagePerSecond * TickInterval;
+        float dealt = CyberStrain.ScaleDamage(damagePerSecond * TickInterval);
         Vector3 chest = transform.position + Vector3.up * ChestHeight;
         GameState.RegisterDamage(dealt);
         health.TakeDamage(dealt, chest, Vector3.zero, false);

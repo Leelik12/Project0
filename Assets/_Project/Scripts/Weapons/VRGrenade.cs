@@ -112,6 +112,7 @@ public class VRGrenade : MonoBehaviour
     {
         if (hasExploded) return;
         hasExploded = true;
+        LevelManager.ReportNonMelee();
         transform.SetParent(null, true); // липкая не должна исчезнуть вместе с тем, к чему прилипла
 
         Vector3 position = transform.position;
@@ -177,6 +178,8 @@ public class VRGrenade : MonoBehaviour
         }
 
         // У врага несколько коллайдеров (голова, тело, ноги) — урон каждому врагу наносим один раз
+        float playerDamage = CyberStrain.ScaleDamage(damage);
+        int killedByThisBlast = 0;
         var damaged = new HashSet<EnemyHealth>();
         foreach (Collider nearby in Physics.OverlapSphere(position, explosionRadius))
         {
@@ -186,8 +189,9 @@ public class VRGrenade : MonoBehaviour
                 if (enemy != null && !enemy.IsDead && damaged.Add(enemy))
                 {
                     Vector3 toEnemy = enemy.transform.position + Vector3.up - position;
-                    enemy.TakeDamage(damage, position, toEnemy.normalized, false);
-                    GameState.RegisterDamage(damage);
+                    enemy.TakeDamage(playerDamage, position, toEnemy.normalized, false);
+                    if (enemy.IsDead) killedByThisBlast++;
+                    GameState.RegisterDamage(playerDamage);
                 }
             }
 
@@ -197,6 +201,7 @@ public class VRGrenade : MonoBehaviour
                 rb.AddExplosionForce(explosionForce, position, explosionRadius);
         }
 
+        GameState.RegisterGrenadeOutcome(killedByThisBlast);
         foreach (EnemyHealth enemy in damaged)
         {
             if (!enemy.IsDead) continue;

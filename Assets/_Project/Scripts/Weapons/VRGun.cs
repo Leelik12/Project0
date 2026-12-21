@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 /// <summary>
@@ -23,7 +24,17 @@ public class VRGun : MonoBehaviour
     [Header("Перезарядка")]
     [SerializeField] public float maxAmmo;
     public float currentAmmo;
-    public bool IsLoaded => currentAmmo > 0;
+    public bool UsesHeat => maxAmmo >= InfiniteAmmoThreshold;
+    public bool IsLoaded => UsesHeat || (currentAmmo > 0 && !NeedsCharge);
+    public bool NeedsCharge { get; private set; }
+    public bool CanPurgeHeat => UsesHeat && heat.CanPurge;
+    public bool PurgeHeat() => UsesHeat && heat.TryPurge();
+    public void CompleteCharge() => NeedsCharge = false;
+    public void BypassChargeNode() { chargeNodeBound = false; CompleteCharge(); }
+    private bool chargeNodeBound;
+    private readonly EnergyHeat heat = new();
+    public float Heat => heat.Value;
+    public bool IsOverheated => heat.Locked;
     public bool IsCharged = true;                 // магазин вставлен
     public GameObject emptyMagazinePrefab;        // префаб пустого магазина
     public Transform ejectPoint;                  // откуда выпадает магазин
@@ -102,6 +113,13 @@ public class VRGun : MonoBehaviour
 
         recoil = new WeaponRecoil(recoilAngle, recoilKickBack, recoilReturnSpeed);
         TryGetComponent(out twoHandGrip);
+        chargeNodeBound = grabInteractable != null;
+        CyberChargeNode.Bind(this, grabInteractable);
+        if (grabInteractable != null)
+        {
+            grabInteractable.selectEntered.AddListener(OnGrabbedForCarry);
+            grabInteractable.selectExited.AddListener(OnReleasedForCarry);
+        }
         if (showAmmoCounter) GunAmmoCounter.Create(this, ammoCounterAnchor);
     }
 
@@ -111,13 +129,14 @@ public class VRGun : MonoBehaviour
         if (held) Held = this;
         else if (Held == this) Held = null;
 
-        if (currentAmmo <= 0 && IsCharged)
+        if (UsesHeat) heat.Cool(Time.deltaTime);
+        if (!UsesHeat && currentAmmo <= 0 && IsCharged)
         {
             IsCharged = false;
             EjectMagazine(); // автоматически выбрасываем магазин, когда патроны кончились
         }
 
-        if (held && IsLoaded && Time.time >= nextFireTime && IsFirePressedForHoldingHand())
+        if (held && IsLoaded && !IsOverheated && PlayerHealth.Current?.IsPaused != true && Time.time >= nextFireTime && IsFirePressedForHoldingHand())
         {
             nextFireTime = Time.time + fireRate;
             Shoot();
@@ -128,6 +147,22 @@ public class VRGun : MonoBehaviour
 
         if (twoHandGrip != null) twoHandGrip.Tick(); // до отдачи: она накладывается поверх доворота прицела
         recoil.Update(held ? grabInteractable : null, firePoint, twoHandGrip);
+    }
+
+    private void OnGrabbedForCarry(SelectEnterEventArgs args) => CyberRigTools.Unholster(this);
+
+    private void OnReleasedForCarry(SelectExitEventArgs args)
+    {
+        if (!args.isCanceled && args.interactorObject != null)
+            CyberRigTools.Holster(this, grabInteractable, args.interactorObject.transform);
+    }
+
+    private void OnDestroy()
+    {
+        CyberRigTools.Unholster(this);
+        if (grabInteractable == null) return;
+        grabInteractable.selectEntered.RemoveListener(OnGrabbedForCarry);
+        grabInteractable.selectExited.RemoveListener(OnReleasedForCarry);
     }
 
     private void OnDisable()
@@ -151,7 +186,14 @@ public class VRGun : MonoBehaviour
 
     public void Shoot()
     {
-        currentAmmo--;
+        if (PlayerHealth.Current?.IsPaused == true || !IsLoaded) return;
+        if (UsesHeat)
+        {
+            if (!heat.TryFire()) return;
+            if (heat.Locked) Haptics.Pulse(grabInteractable, .75f, .14f);
+        }
+        else currentAmmo--;
+        LevelManager.ReportNonMelee();
         if (RangeLane.Current != null) RangeLane.Current.RegisterShot(); // в тире выстрелы идут в счёт тира, а не в статистику забега
         else GameState.RegisterShot();
 
@@ -212,6 +254,7 @@ public class VRGun : MonoBehaviour
     private void PlayShotEffects()
     {
         if (muzzleFlash != null) muzzleFlash.Play();
+        else if (firePoint != null) ZeroImpactFx.Pulse(firePoint.position, firePoint.forward);
         if (muzzleLight != null) StartCoroutine(MuzzleLightFlash());
         if (audioSource != null && shotSound != null) audioSource.PlayOneShot(shotSound);
         StartCoroutine(MoveRecoil());
@@ -219,6 +262,7 @@ public class VRGun : MonoBehaviour
 
     private void SpawnHitEffects(RaycastHit hit)
     {
+        if (ZeroImpactFx.TryPlay(hit, effectOffset)) return;
         Vector3 pos = hit.point + hit.normal * effectOffset;
         Quaternion rot = Quaternion.LookRotation(hit.normal);
 
@@ -276,6 +320,7 @@ public class VRGun : MonoBehaviour
             }
         }
 
+        finalDamage = CyberStrain.ScaleDamage(finalDamage);
         if (countsAsHit) GameState.RegisterHit(finalDamage);
         else GameState.RegisterDamage(finalDamage);
         target.TakeDamage(finalDamage, hit.point, direction, headshot);
@@ -296,6 +341,7 @@ public class VRGun : MonoBehaviour
     /// <summary>Оружие выпало из убитого врага: в магазине только то, что осталось.</summary>
     public void SetupAsDrop(float ammo)
     {
+        NeedsCharge = false;
         currentAmmo = Mathf.Min(maxAmmo, ammo);
         IsCharged = currentAmmo > 0;
         if (internalMagazineModel != null) internalMagazineModel.SetActive(IsCharged);
@@ -303,14 +349,16 @@ public class VRGun : MonoBehaviour
 
     // ---------- Магазины ----------
 
-    public bool CanInsertMagazine() => !IsCharged;
+    public bool CanInsertMagazine() => !UsesHeat && !IsCharged;
 
     public void InsertMagazine(VRMagazine magazine)
     {
         IsCharged = true;
         currentAmmo = maxAmmo;
+        NeedsCharge = chargeNodeBound && !UsesHeat;
 
         magazine.gameObject.SetActive(false);
+        PracticeTutorial.MagazineInserted(this);
         if (internalMagazineModel != null) internalMagazineModel.SetActive(true);
         Haptics.Pulse(grabInteractable, 0.3f, 0.05f);
     }

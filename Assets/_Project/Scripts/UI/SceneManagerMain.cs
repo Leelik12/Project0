@@ -25,14 +25,27 @@ public class SceneManagerMain : MonoBehaviour
     [Tooltip("Тексты на экранах победы/поражения, куда выводится статистика последнего забега.")]
     [SerializeField] private TMP_Text[] runSummaryTexts;
 
+    private RunHistoryPanel historyPanel;
+    private MetaLoadoutPanel loadoutPanel;
+
     private void Awake()
     {
+        ArcadeModes.OnMenuAwake();
         GameState.LoadData(); // до Start других скриптов меню, чтобы они видели сохранённые настройки
     }
 
     private void Start()
     {
         if (continueButton != null) continueButton.SetActive(GameState.RunInProgress);
+        historyPanel = RunHistoryPanel.Attach(Main, continueButton);
+        loadoutPanel = MetaLoadoutPanel.Attach(Main, continueButton);
+        ArcadeModeMenu.Attach(Main, continueButton);
+        if (loadoutPanel != null && Achievements != null)
+        {
+            var rewards = RunHistoryPanel.MakeButton(continueButton, Achievements.transform, "Награды",
+                new Vector2(102, 380), new Vector2(330, 100));
+            rewards.onClick.AddListener(() => { ShowPanel(Main); loadoutPanel.Open(true); });
+        }
 
         if (GameState.GameOver || GameState.PlayerLost)
         {
@@ -55,26 +68,32 @@ public class SceneManagerMain : MonoBehaviour
     /// <summary>Новый забег с первого этажа: прокачка предыдущего (в том числе сохранённого) сбрасывается.</summary>
     public void Begin()
     {
-        GameState.ResetRun();
-        GameState.CurrentLevel = GameState.FirstFloorScene;
-        GameState.SaveData();
+        GameState.BeginNewRun();
         SceneManager.LoadSceneAsync(GameState.FirstFloorScene);
     }
 
     /// <summary>Продолжить сохранённый забег: магазин или начало этажа, на котором вышли.</summary>
     public void Continue()
     {
-        if (!GameState.RunInProgress)
+        if (!GameState.RunInProgress || GameState.HardcoreRun)
         {
             Begin();
             return;
         }
 
         int scene = GameState.ContinueScene;
+        if ((scene != GameState.UpgradeShopScene && !CampaignRoute.IsCombatScene(scene)) ||
+            !Application.CanStreamedLevelBeLoaded(scene))
+        {
+            Debug.LogWarning($"Не удалось продолжить: сцена {scene} недоступна. Сейв сохранён.");
+            return;
+        }
         if (scene != GameState.UpgradeShopScene)
         {
+            GameState.CurrentLevel = scene;
             // Этаж проходится заново с начала
             GameState.ItemPickedUp = false;
+            GameState.FloorChallengeReward = false;
             GameState.UpdateLevelEnd = false;
         }
         GameState.ResetPerLevelFlags();
@@ -109,6 +128,8 @@ public class SceneManagerMain : MonoBehaviour
 
     private void ShowPanel(GameObject panel)
     {
+        historyPanel?.Close();
+        loadoutPanel?.Close();
         foreach (GameObject p in new[] { Main, Setting, Achievements, End, Defeat })
         {
             if (p != null) p.SetActive(p == panel);

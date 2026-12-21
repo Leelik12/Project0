@@ -16,6 +16,7 @@ public class EnemyGun : MonoBehaviour
     [Header("Настройки стрельбы")]
     public float damage;
     public float range = 100f;
+    public float FloorSpreadMultiplier { get; set; } = 1f;
 
     [Header("Разброс выстрелов")]
     [SerializeField] private float spreadAngle = 5f; // градусы
@@ -68,6 +69,24 @@ public class EnemyGun : MonoBehaviour
     [Tooltip("Сколько выстрелов остаётся в выпавшем лазерном оружии")]
     [SerializeField] private int laserDropShots = 20;
 
+    [Header("Encounter cadence")]
+    [SerializeField] private EnemyRangedRole encounterRole;
+    public EnemyRangedRole Role => encounterRole == EnemyRangedRole.Generic && trackTime > 0f
+        ? EnemyRangedRole.Sniper : encounterRole;
+    public bool IsRifle => Role == EnemyRangedRole.Rifle;
+    internal bool IsActionActive => isTelegraphing;
+    private Vector3? fixedWarningPoint;
+    internal bool TryGetFixedWarningPoint(out Vector3 point)
+    {
+        point = fixedWarningPoint.GetValueOrDefault();
+        return isTelegraphing && fixedWarningPoint.HasValue;
+    }
+
+    private Coroutine action;
+    internal int WarningTargetId => ownerState != null && ownerState.player != null
+        ? ownerState.player.gameObject.GetInstanceID() : 0;
+    internal bool CanWaitForCue => MayAct(checkSight: false);
+    private (int Scene, int Target) cueLease = (EnemyRangedCadence.NoLease, 0);
     private bool dropped;
     private Vector3 lastShotLocalDirection = Vector3.forward; // в координатах firePoint: лазер поворачивается вместе со стволом
     private bool isTelegraphing;
@@ -89,81 +108,140 @@ public class EnemyGun : MonoBehaviour
         }
     }
 
-    /// <summary>Событие анимации: выстрел (с предупреждением, если telegraphTime > 0).</summary>
+
+    /// <summary>Existing animation event. A denied/aborted cue never creates a deferred or hidden attack.</summary>
     public void Shoot()
     {
-        if (isTelegraphing) return;
-        if (Time.time < nextShotTime) return;
+        if (isTelegraphing || Time.time < nextShotTime || !MayAct(checkSight: true)) return;
 
-        if (trackTime > 0f)
+        EnemyRangedRole role = Role;
+        bool tracked = trackTime > 0f;
+        float cue = role switch
         {
-            StartCoroutine(TrackAndFire());
+            EnemyRangedRole.Pistol => Mathf.Clamp(telegraphTime, .35f, .52f),
+            EnemyRangedRole.Rifle => Mathf.Clamp(telegraphTime, .27f, .42f),
+            _ => Mathf.Max(0f, telegraphTime)
+        };
+
+        // Snapshot the target at the warning; stepping out of the warned line still dodges the shot.
+        bool fixedWarning = !tracked && (role is EnemyRangedRole.Pistol or EnemyRangedRole.Rifle) &&
+            ownerState != null && ownerState.playerHead != null;
+        Vector3 heading = firePoint.forward;
+        if (fixedWarning)
+        {
+            Vector3 offset = ownerState.playerHead.position - Vector3.up * .30f - firePoint.position;
+            if (offset.sqrMagnitude > .0001f) heading = offset.normalized;
+        }
+        Vector3 worldDirection = GetSpreadDirection(heading, spreadAngle * FloorSpreadMultiplier);
+        Vector3 localDirection = firePoint.InverseTransformDirection(worldDirection);
+        if (!tracked && cue <= 0f) { Fire(localDirection); return; }
+
+        float window = tracked ? trackTime + Mathf.Max(0f, lockTime) : cue;
+        if (role != EnemyRangedRole.Generic && !EnemyRangedCadence.TryBegin(this, window, out cueLease))
+        {
+            nextShotTime = Time.time + .11f + Mathf.Abs(GetInstanceID() % 7) * .026f;
             return;
         }
 
-        // Направление с разбросом выбираем заранее — предупреждение показывает настоящую траекторию
-        Vector3 localDirection = firePoint.InverseTransformDirection(GetSpreadDirection(firePoint.forward, spreadAngle));
-        if (telegraphTime > 0f) StartCoroutine(TelegraphAndFire(localDirection));
-        else Fire(localDirection);
-    }
+        if (ownerState != null && ownerState.player != null && ownerState.DistanceToPlayer() <= 12f)
+            PlayerHealth.Current?.TryTriggerKerenzikov();
 
-    private IEnumerator TelegraphAndFire(Vector3 localDirection)
-    {
         isTelegraphing = true;
         lastShotLocalDirection = localDirection;
         SetLaserTelegraph(true);
-
-        yield return new WaitForSeconds(telegraphTime);
-
-        SetLaserTelegraph(false);
-        isTelegraphing = false;
-        if (owner != null && owner.IsDead) yield break; // убили, пока целился
-        if (ownerState != null && ownerState.IsStunned) yield break; // оглушили, пока целился
-        Fire(localDirection);
+        fixedWarningPoint = fixedWarning ? firePoint.position + worldDirection *
+            Vector3.Distance(ownerState.playerHead.position, firePoint.position) : (Vector3?)null;
+        action = StartCoroutine(tracked ? TrackAndFire() : TelegraphAndFire(localDirection, cue));
     }
 
-    // Снайпер: лазер следит за игроком, потом замирает и только после этого выстрел. Потеря цели срывает выстрел.
+    private bool MayAct(bool checkSight)
+    {
+        if (!isActiveAndEnabled || !firePoint || (owner != null && owner.IsDead)) return false;
+        if (ownerState == null) return Role == EnemyRangedRole.Generic;
+        if (!ownerState.isActiveAndEnabled || ownerState.IsStunned || PlayerStealth.IsInvisible ||
+            !ownerState.TacticalShotAllowed) return false;
+        if (ownerState.CurrentState != ownerState.AttackState &&
+            (ownerState.tactics == null || !ownerState.tactics.Controls)) return false;
+        if (checkSight && !ownerState.CanSeePlayer()) return false;
+        return true;
+    }
+
+    private IEnumerator TelegraphAndFire(Vector3 localDirection, float duration)
+    {
+        float expires = Time.time + duration;
+        float sightAt = Time.time + .075f;
+        while (Time.time < expires)
+        {
+            bool sight = Time.time >= sightAt;
+            if (!MayAct(sight)) { FinishAction(cancelled: true); yield break; }
+            if (sight) sightAt = Time.time + .075f;
+            yield return null;
+        }
+        bool valid = MayAct(checkSight: true);
+        Vector3 final = fixedWarningPoint.HasValue
+            ? firePoint.InverseTransformDirection((fixedWarningPoint.Value - firePoint.position).normalized) : localDirection;
+        FinishAction(!valid);
+        if (valid) Fire(final);
+    }
+
     private IEnumerator TrackAndFire()
     {
-        isTelegraphing = true;
-        SetLaserTelegraph(true);
-
-        bool cancelled = false;
         float lostFor = 0f;
-        for (float t = 0f; t < trackTime; t += Time.deltaTime)
+        float trackUntil = Time.time + trackTime;
+        while (Time.time < trackUntil)
         {
-            if (owner != null && owner.IsDead) { cancelled = true; break; }
-            lostFor = ownerState != null && ownerState.CanSeePlayer() ? 0f : lostFor + Time.deltaTime;
-            if (lostFor > lostSightGrace) { cancelled = true; break; }
-            AimAtPlayer();
+            if (!MayAct(checkSight: false)) { FinishAction(cancelled: true); yield break; }
+            bool seen = MayAct(checkSight: true);
+            lostFor = seen ? 0f : lostFor + Time.deltaTime;
+            if (lostFor > lostSightGrace) { FinishAction(cancelled: true); yield break; }
+            if (seen) AimAtPlayer(); // Never update a visible warning against an unseen location.
             yield return null;
         }
 
-        if (!cancelled)
+        if (!MayAct(checkSight: true)) { FinishAction(cancelled: true); yield break; }
+        // The bright cue now stays in one world-space direction so a player can leave it.
+        Vector3 lockedDirection = firePoint.TransformDirection(lastShotLocalDirection);
+        SetLaserLock(true);
+        if (audioSource != null) audioSource.PlayOneShot(ProceduralSounds.MissileBeep, 1f);
+        float lockUntil = Time.time + Mathf.Max(.16f, lockTime);
+        while (Time.time < lockUntil)
         {
-            // Фиксация: направление запоминаем в мире, чтобы поворот корпуса не сдвигал лазер
-            Vector3 lockedDirection = firePoint.TransformDirection(lastShotLocalDirection);
-            SetLaserLock(true);
-            if (audioSource != null) audioSource.PlayOneShot(ProceduralSounds.MissileBeep, 1f);
-            for (float t = 0f; t < lockTime; t += Time.deltaTime)
-            {
-                lastShotLocalDirection = firePoint.InverseTransformDirection(lockedDirection);
-                yield return null;
-            }
+            if (!MayAct(checkSight: false)) { FinishAction(cancelled: true); yield break; }
             lastShotLocalDirection = firePoint.InverseTransformDirection(lockedDirection);
+            yield return null;
         }
-
-        SetLaserTelegraph(false);
-        isTelegraphing = false;
-        if (cancelled || (owner != null && owner.IsDead) || (ownerState != null && ownerState.IsStunned))
-        {
-            nextShotTime = Time.time + 1f; // сорванное прицеливание: короткая пауза
-            yield break;
-        }
-
-        nextShotTime = Time.time + shotCooldown;
-        Fire(lastShotLocalDirection);
+        bool valid = MayAct(checkSight: true);
+        if (valid) lastShotLocalDirection = firePoint.InverseTransformDirection(lockedDirection);
+        FinishAction(!valid);
+        if (valid) Fire(lastShotLocalDirection);
     }
+
+    internal void CancelAction()
+    {
+        if (!isTelegraphing && cueLease.Scene == EnemyRangedCadence.NoLease) return;
+        if (action != null) StopCoroutine(action);
+        FinishAction(cancelled: true);
+    }
+
+    private void FinishAction(bool cancelled)
+    {
+        isTelegraphing = false;
+        fixedWarningPoint = null;
+        action = null;
+        SetLaserTelegraph(false);
+        EnemyRangedCadence.End(this, cueLease);
+        cueLease = (EnemyRangedCadence.NoLease, 0);
+        float recovery = Role switch
+        {
+            EnemyRangedRole.Pistol => .86f + Mathf.Abs(GetInstanceID() % 5) * .055f,
+            EnemyRangedRole.Rifle => .39f,
+            EnemyRangedRole.Sniper => 2.45f,
+            _ => 0f
+        };
+        nextShotTime = Time.time + (cancelled ? (Role == EnemyRangedRole.Sniper ? .82f : .32f)
+            : Mathf.Max(shotCooldown, recovery));
+    }
+
 
     private void AimAtPlayer()
     {
@@ -193,15 +271,19 @@ public class EnemyGun : MonoBehaviour
 
     private void Fire(Vector3 localDirection)
     {
+        if (!isActiveAndEnabled || (ownerState != null && !ownerState.TacticalShotAllowed)) return;
         if (muzzleFlash != null) muzzleFlash.Play();
         if (muzzleLight != null) StartCoroutine(MuzzleLightFlash());
         if (audioSource != null && shotSound != null) audioSource.PlayOneShot(shotSound);
         StartCoroutine(MoveRecoil());
+        if (trackTime > 0f && shotCooldown >= .75f) EnemyRadio.VoiceReload(ownerState);
 
         Vector3 direction = firePoint.TransformDirection(localDirection);
         lastShotLocalDirection = localDirection;
 
         bool hasHit = Physics.Raycast(firePoint.position, direction, out RaycastHit hit, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (CyberParry.TryDeflect(firePoint.position, direction, hasHit ? hit.distance : range, damage,
+            laserLine != null ? laserLine.sharedMaterial : null)) return;
         Tracer.Spawn(firePoint.position, hasHit ? hit.point : firePoint.position + direction * range, enemy: true,
             laserLine != null ? laserLine.sharedMaterial : null);
         if (!hasHit) return;
@@ -214,7 +296,7 @@ public class EnemyGun : MonoBehaviour
         if (hit.collider.CompareTag("Player"))
         {
             PlayerHealth player = hit.collider.GetComponentInParent<PlayerHealth>();
-            if (player != null) player.PlayerTakeDamage(damage);
+            if (player != null) player.TakeDamageFrom(damage, transform.position);
         }
     }
 
@@ -226,9 +308,11 @@ public class EnemyGun : MonoBehaviour
     {
         if (dropped || pickupPrefab == null) return;
         dropped = true;
+        CancelAction();
         StopAllCoroutines();
 
         GameObject drop = Instantiate(pickupPrefab, transform.position, transform.rotation);
+        ArcadeModes.TrackArenaDrop(drop);
         if (drop.TryGetComponent(out VRGun gun))
         {
             float ammo = gun.maxAmmo >= VRGun.InfiniteAmmoThreshold
@@ -281,11 +365,23 @@ public class EnemyGun : MonoBehaviour
         movablePart.localPosition = originalLocalPos;
     }
 
-    private void Update()
+    private void OnDisable()
+    {
+        CancelAction();
+        StopAllCoroutines();
+        isTelegraphing = false;
+        if (laserLine != null) laserLine.enabled = false;
+        if (muzzleLight != null) muzzleLight.enabled = false;
+    }
+
+    private void LateUpdate()
     {
         if (!laserEnabled || laserLine == null || firePoint == null) return;
+        if (Role != EnemyRangedRole.Generic && !isTelegraphing) { laserLine.enabled = false; return; }
 
-        Vector3 lastShotDirection = firePoint.TransformDirection(lastShotLocalDirection);
+        Vector3 lastShotDirection = fixedWarningPoint.HasValue
+            ? (fixedWarningPoint.Value - firePoint.position).normalized
+            : firePoint.TransformDirection(lastShotLocalDirection);
         Vector3 endPoint = Physics.Raycast(firePoint.position, lastShotDirection, out RaycastHit hit, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
             ? hit.point
             : firePoint.position + lastShotDirection * range;

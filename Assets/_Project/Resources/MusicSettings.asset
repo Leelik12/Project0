@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: MusicSettings
   m_EditorClassIdentifier: Assembly-CSharp::MusicSettings
   mainClip: {fileID: 8300000, guid: 5698f1d04efa4410c9ad2d42fbaa4725, type: 3}
-  calmClip: {fileID: 0}
-  combatClip: {fileID: 0}
-  mixerGroup: {fileID: 4622806882307857791, guid: 91dceb63899d0a84997b53dc8b889a5f, type: 2}
+  calmClip: {fileID: 8300000, guid: 355a354d2a2d563fb7faa188d2906539, type: 3}
+  combatClip: {fileID: 8300000, guid: 5698f1d04efa4410c9ad2d42fbaa4725, type: 3}
+  mixerGroup: {fileID: 24308041, guid: 91dceb63899d0a84997b53dc8b889a5f, type: 2}
   baseVolume: 0.6
   crossfadeTime: 1.5
   combatHoldTime: 6

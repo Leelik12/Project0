@@ -14,7 +14,9 @@ using XR.Interaction.Toolkit.Samples;
 public class PlayerHealth : MonoBehaviour
 {
     private const float RegenerationDelay = 5f; // сколько секунд без урона до начала регенерации
-    private const float MinSandevistanTimeScale = 0.05f;
+    private readonly CombatTimeEffects timeEffects = new();
+    private float borgBoostUntil;
+    private float borgReadyAt;
 
     /// <summary>Игрок на текущей сцене (null в меню без рига).</summary>
     public static PlayerHealth Current { get; private set; }
@@ -73,15 +75,8 @@ public class PlayerHealth : MonoBehaviour
         MenuButton.action.Enable();
 
         moveProvider = controller.GetComponent<DynamicMoveProvider>();
-        baseMoveSpeed = GameState.PlayerBasicSpeed;
-        if (GameState.StrongLegs)
-        {
-            baseMoveSpeed *= GameState.StrongLegsMultiplier;
-        }
-        moveProvider.moveSpeed = baseMoveSpeed;
-
+        SyncImplantLoadout();
         maxHealth += GameState.PlayerHPBuff;
-        if (katana != null) katana.SetActive(GameState.Katana);
 
         damageVignette = DamageVignette.Create(transform);
         gameObject.AddComponent<PlayerImplants>().Init(this);
@@ -101,8 +96,10 @@ public class PlayerHealth : MonoBehaviour
     {
         HandleMenu();
         HandleMissionChecks();
+        if (damageVignette != null) damageVignette.SetHealth(GetHealthPercent(), IsPaused || isDead);
         if (IsPaused) return;
 
+        if (timeEffects.Tick(Time.unscaledDeltaTime)) ApplyTimeScale();
         HandleSpeedBoost();
         HandleRegeneration();
         GameState.RunTime += Time.unscaledDeltaTime;
@@ -110,7 +107,11 @@ public class PlayerHealth : MonoBehaviour
 
     // ---------- Урон, лечение и смерть ----------
 
-    public void PlayerTakeDamage(float damage)
+    public void PlayerTakeDamage(float damage) => ApplyDamage(damage, null);
+
+    public void TakeDamageFrom(float damage, Vector3 position) => ApplyDamage(damage, position);
+
+    private void ApplyDamage(float damage, Vector3? source)
     {
         if (isDead) return;
 
@@ -123,7 +124,7 @@ public class PlayerHealth : MonoBehaviour
         lastDamageTime = Time.time;
         SetHealth(currentHealth - damage);
         Haptics.PulseBoth(damageHapticAmplitude, damageHapticDuration);
-        if (damageVignette != null) damageVignette.Flash(damage / maxHealth);
+        if (damageVignette != null) damageVignette.Flash(damage / Mathf.Max(1f, maxHealth), source);
         GameEvents.RaisePlayerDamaged(damage);
 
         if (currentHealth <= 0)
@@ -157,10 +158,7 @@ public class PlayerHealth : MonoBehaviour
     private void Die()
     {
         isDead = true;
-        GameState.DiedInCyberpunk = true;
-        GameState.PlayerLost = true; // в меню покажется экран поражения
-        GameState.ResetRun();
-        SceneManager.LoadSceneAsync(0);
+        if (GameState.TryFinishRun(won: false)) SceneManager.LoadSceneAsync(0);
     }
 
     /// <summary>Выход в главное меню с потерей прогресса забега (кнопка в меню паузы).</summary>
@@ -173,6 +171,7 @@ public class PlayerHealth : MonoBehaviour
     /// <summary>Выход в главное меню с сохранением прогресса: в меню забег можно продолжить (SceneManagerMain.Continue).</summary>
     public void ToMain()
     {
+        if (GameState.HardcoreRun) { back2Main(); return; }
         GameState.RunInProgress = true;
         GameState.ContinueScene = SceneManager.GetActiveScene().buildIndex;
         GameState.RollbackToFloorStart(); // этаж начнётся заново — награды за него тоже
@@ -189,6 +188,12 @@ public class PlayerHealth : MonoBehaviour
     private void OnEnemyHit(EnemyHitInfo hit)
     {
         if (hit.Killed && GameState.KillHeal > 0f) Heal(GameState.KillHeal);
+        if (!isDead && !IsPaused && !sandevistanRunning && !timeEffects.ReflexActive &&
+            (hit.Killed || hit.Headshot) && VRComfortProfile.HitStopEnabled)
+        {
+            timeEffects.TriggerImpact();
+            ApplyTimeScale();
+        }
     }
 
     private void HandleRegeneration()
@@ -240,6 +245,7 @@ public class PlayerHealth : MonoBehaviour
     {
         if (sandevistanRunning == active) return;
         sandevistanRunning = active;
+        if (active) timeEffects.StopReflex();
         ApplyTimeScale();
         GameEvents.RaiseSandevistanChanged(active);
     }
@@ -247,10 +253,32 @@ public class PlayerHealth : MonoBehaviour
     // Итоговая скорость времени: пауза важнее Сандевистана
     private void ApplyTimeScale()
     {
-        // Без нижней границы карточка с пустым замедлением остановила бы время совсем
-        float gameScale = sandevistanRunning ? Mathf.Clamp(GameState.SandevistanTimeSlower, MinSandevistanTimeScale, 1f) : 1f;
+        float gameScale = timeEffects.Scale(sandevistanRunning, GameState.SandevistanTimeSlower, paused: false);
         Time.timeScale = IsPaused ? 0f : gameScale;
-        Time.fixedDeltaTime = defaultFixedDeltaTime * gameScale; // физика замедляется вместе со временем
+        Time.fixedDeltaTime = defaultFixedDeltaTime * gameScale;
+    }
+
+    public bool TryTriggerKerenzikov()
+    {
+        if (IsPaused || isDead || !GameState.Kerenzikov || sandevistanRunning || CyberStrain.Active ||
+            !timeEffects.TriggerReflex()) return false;
+        ApplyTimeScale();
+        GetComponent<PlayerImplants>()?.ShowKerenzikovCooldown();
+        Haptics.PulseBoth(.26f, .075f);
+        return true;
+    }
+
+    public bool TriggerBorgBurst()
+    {
+        if (moveProvider == null || IsPaused || isDead || !ImplantLoadout.BorgSynergy || CyberStrain.Active ||
+            GameState.RunTime < borgReadyAt) return false;
+        Vector2 input = moveProvider.leftHandMoveInput.ReadValue() + moveProvider.rightHandMoveInput.ReadValue();
+        if (input.sqrMagnitude < .04f) return false;
+        borgBoostUntil = GameState.RunTime + .4f;
+        borgReadyAt = GameState.RunTime + 6f;
+        HandleSpeedBoost();
+        Haptics.PulseBoth(.24f, .075f);
+        return true;
     }
 
     private void HandleMissionChecks()
@@ -271,16 +299,25 @@ public class PlayerHealth : MonoBehaviour
     private void ApplySpeedBoost()
     {
         speedBoostEndTime = Time.time + GameState.SpeedTimeAfterDamage;
-        moveProvider.moveSpeed = baseMoveSpeed * GameState.SpeedAfterDamageValue;
+        HandleSpeedBoost();
+    }
+
+    public void SyncImplantLoadout()
+    {
+        baseMoveSpeed = GameState.PlayerBasicSpeed * VRComfortProfile.WalkMultiplier;
+        if (GameState.StrongLegs) baseMoveSpeed *= GameState.StrongLegsMultiplier;
+        if (!GameState.SpeedBuffAfterDamage) speedBoostEndTime = 0f;
+        if (!ImplantLoadout.BorgSynergy) borgBoostUntil = 0f;
+        if (katana != null) katana.SetActive(GameState.Katana);
+        HandleSpeedBoost();
     }
 
     private void HandleSpeedBoost()
     {
-        if (speedBoostEndTime > 0f && Time.time >= speedBoostEndTime)
-        {
-            speedBoostEndTime = 0f;
-            moveProvider.moveSpeed = baseMoveSpeed;
-        }
+        if (moveProvider == null) return;
+        float speed = Time.time < speedBoostEndTime ? baseMoveSpeed * GameState.SpeedAfterDamageValue : baseMoveSpeed;
+        if (GameState.RunTime < borgBoostUntil) speed = Mathf.Max(speed, baseMoveSpeed * 1.33f);
+        if (!Mathf.Approximately(moveProvider.moveSpeed, speed)) moveProvider.moveSpeed = speed;
     }
 
     private void OnDestroy()

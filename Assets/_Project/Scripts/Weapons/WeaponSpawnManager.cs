@@ -43,6 +43,11 @@ public class WeaponSpawnManager : MonoBehaviour
     public GameObject shotgunAmmoPrefab;
     public GameObject P40AmmoPrefab;
 
+    // Floor one has a hand-placed rifle and six magazines. Keep the original kit untouched
+    // for stock loadouts; replace at those exact authored poses for unlocked alternatives.
+    [SerializeField] private GameObject authoredStarter;
+    [SerializeField] private GameObject[] authoredMagazines;
+
     private void Start()
     {
         SpawnItems();
@@ -56,8 +61,25 @@ public class WeaponSpawnManager : MonoBehaviour
             return;
         }
 
-        SpawnAt(weapon, weaponSpawnPoint);
-        if (GameState.Akimbo) SpawnAt(weapon, weaponSpawnPointAkimbo);
+        if (authoredStarter == null)
+            SpawnAt(weapon, weaponSpawnPoint, true);
+        else if (GameState.CurrentGun == 0)
+            WeaponFinish.Apply(authoredStarter, GameState.RunFinish);
+        else if (weapon != null)
+        {
+            SpawnAt(weapon, authoredStarter.transform, true);
+            Retire(authoredStarter);
+            if (authoredMagazines != null)
+            {
+                foreach (var original in authoredMagazines)
+                {
+                    if (original == null) continue;
+                    SpawnAt(ammo, original.transform); // energy/melee has no physical magazine
+                    Retire(original);
+                }
+            }
+        }
+        if (GameState.Akimbo) SpawnAt(weapon, weaponSpawnPointAkimbo, true);
 
         if (ammo != null)
         {
@@ -75,6 +97,12 @@ public class WeaponSpawnManager : MonoBehaviour
         if (GameState.GrenadeEmp) SpawnGrenadeNext(GrenadeEmpPrefab, slot++);
         if (GameState.GrenadeSmoke) SpawnGrenadeNext(GrenadeSmokePrefab, slot++);
         if (GameState.GrenadeSticky) SpawnGrenadeNext(GrenadeStickyPrefab, slot);
+    }
+
+    private static void Retire(GameObject original)
+    {
+        original.SetActive(false);
+        Destroy(original);
     }
 
     private void SpawnGrenadeNext(GameObject prefab, int slot)
@@ -101,11 +129,12 @@ public class WeaponSpawnManager : MonoBehaviour
         }
     }
 
-    private static void SpawnAt(GameObject prefab, Transform point)
+    private static void SpawnAt(GameObject prefab, Transform point, bool weapon = false)
     {
         if (prefab != null && point != null)
         {
-            Instantiate(prefab, point.position, point.rotation);
+            GameObject spawned = Instantiate(prefab, point.position, point.rotation);
+            if (weapon) WeaponFinish.Apply(spawned, GameState.RunFinish);
         }
     }
 }

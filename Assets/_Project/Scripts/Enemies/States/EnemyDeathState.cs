@@ -13,6 +13,7 @@ public class EnemyDeathState : EnemyBaseState
 
     public override void EnterState(EnemyStateManager manager)
     {
+        ZeroEnemyAccent.PowerOff(manager.animator);
         manager.enabled = false; // останавливает Update автомата
         manager.SetSpeed(0);
 
@@ -28,7 +29,9 @@ public class EnemyDeathState : EnemyBaseState
         if (manager.controller != null) manager.controller.enabled = false;
 
         // Рэгдолл сам включает коллайдеры своих костей
-        bool ragdoll = EnemyRagdoll.TryActivate(manager.animator, manager.GetComponent<EnemyHealth>());
+        // The authored fall remains authoritative for the street cast when upgrading its Avatar.
+        bool ragdoll = !manager.TryGetComponent<EnemyLocomotionAnimation>(out _) &&
+            EnemyRagdoll.TryActivate(manager.animator, manager.GetComponent<EnemyHealth>());
         if (!ragdoll) manager.animator.SetTrigger("Die");
 
         manager.StartCoroutine(WaitAndDestroy(manager, ragdoll ? RagdollDestroyDelay : AnimationDestroyDelay));
@@ -39,7 +42,9 @@ public class EnemyDeathState : EnemyBaseState
 
     private static IEnumerator WaitAndDestroy(EnemyStateManager manager, float delay)
     {
-        yield return new WaitForSeconds(delay);
+        float decay = Mathf.Min(ZeroCorpseDecay.Duration, delay);
+        yield return new WaitForSeconds(delay - decay);
+        yield return ZeroCorpseDecay.Finish(manager.gameObject, decay);
         Object.Destroy(manager.gameObject);
     }
 }

@@ -7,7 +7,6 @@ using UnityEngine;
 /// </summary>
 public class GunAmmoCounter : MonoBehaviour
 {
-    private const float InfiniteAmmo = 999f; // у лазерного оружия запас патронов условно бесконечный
     private const string UiFont = "Fonts/TechnoDeath UI SDF"; // шрифт интерфейса со стилизованными цифрами
     private static readonly Color NormalColor = new(0.55f, 1f, 1f, 0.95f);
     private static readonly Color LowColor = new(1f, 0.3f, 0.25f, 0.95f);
@@ -16,6 +15,8 @@ public class GunAmmoCounter : MonoBehaviour
     private TextMeshPro text;
     private int shownAmmo = int.MinValue;
     private int shownEnemies = int.MinValue;
+    private int shownHeat = -1;
+    private bool shownOverheated, shownCharge, shownPurge;
 
     /// <summary>Создаёт счётчик на оружии. anchor — точка крепления; null — над стволом за дулом.</summary>
     public static GunAmmoCounter Create(VRGun gun, Transform anchor)
@@ -58,15 +59,26 @@ public class GunAmmoCounter : MonoBehaviour
         if (text.enabled != visible) text.enabled = visible;
         if (!visible) return;
 
-        int ammo = gun.maxAmmo >= InfiniteAmmo ? -1 : Mathf.Max(0, (int)gun.currentAmmo);
+        int ammo = gun.UsesHeat ? -1 : Mathf.Max(0, (int)gun.currentAmmo);
+        int heat = gun.UsesHeat ? Mathf.RoundToInt(gun.Heat * 20f) * 5 : 0;
         int enemies = LevelManager.EnemiesRemaining;
-        if (ammo == shownAmmo && enemies == shownEnemies) return;
+        if (ammo == shownAmmo && enemies == shownEnemies && heat == shownHeat && shownOverheated == gun.IsOverheated &&
+            shownCharge == gun.NeedsCharge && shownPurge == gun.CanPurgeHeat) return;
 
         shownAmmo = ammo;
         shownEnemies = enemies;
+        shownHeat = heat;
+        shownOverheated = gun.IsOverheated;
+        shownCharge = gun.NeedsCharge;
+        shownPurge = gun.CanPurgeHeat;
 
-        string ammoText = ammo < 0 ? "--" : ammo.ToString();
+        string ammoText = ammo < 0 ? (gun.IsOverheated ? $"<size=70%>ЖАР {heat}%</size>" : $"{heat}%") : ammo.ToString();
         text.text = enemies > 0 ? $"{ammoText}\n<size=50%>врагов: {enemies}</size>" : ammoText;
-        text.color = ammo >= 0 && ammo <= gun.maxAmmo * 0.25f ? LowColor : NormalColor;
+        if (gun.NeedsCharge || gun.CanPurgeHeat)
+        {
+            string action = gun.NeedsCharge ? "ЗАРЯД" : "СБРОС ЖАРА";
+            text.text = $"{action}\n<size=54%>Сожми рукоять у кольца и отведи руку</size>";
+        }
+        text.color = (ammo >= 0 && ammo <= gun.maxAmmo * .25f) || gun.IsOverheated ? LowColor : NormalColor;
     }
 }

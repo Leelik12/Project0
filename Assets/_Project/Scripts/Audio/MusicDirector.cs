@@ -6,8 +6,7 @@ using UnityEngine.SceneManagement;
 /// Динамическая музыка (A-01). Создаётся сам при старте игры и живёт между сценами, поэтому трек не обрывается
 /// при переходе меню - лобби - этажи. В бою (кто-то из врагов в агре/атаке, недавнее попадание или урон по игроку,
 /// босс-вертолёт жив) музыка плавно переходит в полную; в спокойном режиме она тише и приглушена.
-/// Пауза приглушает музыку, Сандевистан слегка опускает тон. Идёт через группу «Environment» микшера —
-/// слайдер громкости в настройках работает как раньше.
+/// Пауза приглушает музыку, Сандевистан слегка опускает тон. Группа Music регулируется независимо от эффектов.
 /// Музыку сцены (объект «Music» с тем же клипом) директор забирает себе и выключает её источник.
 /// </summary>
 public class MusicDirector : MonoBehaviour
@@ -33,6 +32,9 @@ public class MusicDirector : MonoBehaviour
     private Layer layerA;       // спокойный/основной трек
     private Layer layerB;       // боевой трек (только в двухслойном режиме)
     private float baseVolume;
+    private double scheduledStart;
+    private float lastPhase;
+    private bool started, suspended, needsResync;
     private float intensity;    // 0 — спокойно, 1 — бой
     private float combatUntil;  // до какого момента (unscaledTime) держится боевой режим
     private float nextScan;
@@ -63,6 +65,7 @@ public class MusicDirector : MonoBehaviour
 
         Instance = this;
         SceneManager.sceneLoaded += OnSceneLoaded;
+        AudioSettings.OnAudioConfigurationChanged += OnAudioChanged;
         GameEvents.EnemyHit += OnEnemyHit;
         GameEvents.PlayerDamaged += OnPlayerDamaged;
         GameEvents.SandevistanChanged += OnSandevistanChanged;
@@ -74,17 +77,24 @@ public class MusicDirector : MonoBehaviour
 
         layerA = CreateLayer("Calm", settings.CalmOrMain, group);
         if (settings.HasCombatLayer) layerB = CreateLayer("Combat", settings.combatClip, group);
-        StartLayers();
 
         boss = FindFirstObjectByType<HelicopterController>();
         intensity = IsHubScene() ? 1f : 0f;
         ApplyMix();
     }
 
+    private void Start()
+    {
+        if (layerA == null) return;
+        MusicVolumeControl.ApplySaved(settings.mixerGroup);
+        StartLayers(0f);
+    }
+
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        AudioSettings.OnAudioConfigurationChanged -= OnAudioChanged;
         GameEvents.EnemyHit -= OnEnemyHit;
         GameEvents.PlayerDamaged -= OnPlayerDamaged;
         GameEvents.SandevistanChanged -= OnSandevistanChanged;
@@ -110,18 +120,35 @@ public class MusicDirector : MonoBehaviour
         return new Layer { Source = source, Filter = filter };
     }
 
-    private void StartLayers()
+    private void StartLayers(float phase)
     {
-        layerA.Source.Play();
-        if (layerB != null) layerB.Source.Play(); // оба слоя стартуют вместе и идут синхронно
+        if (layerA == null) return;
+        // A streamed exploration stem and the original full arrangement must hit the same downbeat.
+        scheduledStart = AudioSettings.dspTime + .24;
+        Schedule(layerA, phase);
+        if (layerB != null) Schedule(layerB, phase);
+        started = true;
+        needsResync = false;
     }
+
+    private void Schedule(Layer layer, float phase)
+    {
+        var source = layer.Source;
+        source.Stop();
+        source.timeSamples = Mathf.Clamp(Mathf.RoundToInt(phase * source.clip.samples), 0, source.clip.samples - 1);
+        source.PlayScheduled(scheduledStart);
+    }
+
+    private void OnApplicationPause(bool value) { suspended = value; }
+    private void OnAudioChanged(bool deviceChanged) { needsResync = true; }
 
     // Музыка сцены (LobbyScene/«Music») отдаётся директору: берём её микшерную группу, источник гасим
     private void AdoptSceneMusic(ref AudioMixerGroup group)
     {
         foreach (AudioSource source in FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            if (!source.enabled || source.transform.IsChildOf(transform) || source.name != SceneMusicName || source.clip != settings.CalmOrMain) continue;
+            if (!source.enabled || source.transform.IsChildOf(transform) || source.name != SceneMusicName) continue;
+            if (source.clip != settings.mainClip && source.clip != settings.CalmOrMain && source.clip != settings.combatClip) continue;
 
             if (group == null) group = source.outputAudioMixerGroup;
             source.Stop();
@@ -138,7 +165,6 @@ public class MusicDirector : MonoBehaviour
         combatUntil = 0f;
         paused = false;
         sandevistan = false;
-        if (!layerA.Source.isPlaying) StartLayers();
     }
 
     // ---------- События ----------
@@ -154,6 +180,16 @@ public class MusicDirector : MonoBehaviour
 
     private void Update()
     {
+        if (started && !suspended)
+        {
+            if (needsResync) StartLayers(lastPhase);
+            else if (AudioSettings.dspTime >= scheduledStart + .1)
+            {
+                if (!layerA.Source.isPlaying || (layerB != null && !layerB.Source.isPlaying))
+                    StartLayers(lastPhase);
+                else lastPhase = (float)layerA.Source.timeSamples / layerA.Source.clip.samples;
+            }
+        }
         float now = Time.unscaledTime;
         if (now >= nextScan)
         {
@@ -192,7 +228,7 @@ public class MusicDirector : MonoBehaviour
     private void ApplyMix()
     {
         float duck = Mathf.Lerp(1f, settings.pauseVolumeFactor, pauseBlend);
-        float volume = baseVolume * duck;
+        float volume = baseVolume * duck * AudioTakeover.ScoreGain;
         float cutoffDuck = Mathf.Lerp(OpenCutoff, settings.pauseCutoff, pauseBlend);
 
         if (layerB != null)

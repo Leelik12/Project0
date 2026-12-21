@@ -1,4 +1,4 @@
-﻿using TMPro;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -61,9 +61,14 @@ public class WristHud : MonoBehaviour
 
     // Что сейчас показано — строки пересобираем только при изменении значений
     private int shownHp = int.MinValue, shownMaxHp = int.MinValue, shownArmor = int.MinValue;
-    private int shownAmmo = int.MinValue, shownMaxAmmo = int.MinValue, shownEddies = int.MinValue, shownEnemies = int.MinValue;
+    private int shownAmmo = int.MinValue, shownMaxAmmo = int.MinValue, shownEddies = int.MinValue;
+    private float nextFloorStatus;
+    private string shownFloorStatus;
     private readonly int[] shownImplantSeconds = new int[MaxImplants];
     private readonly bool[] shownImplantOwned = new bool[MaxImplants];
+    private readonly string[] shownImplantNames = new string[MaxImplants];
+    private bool shownStrain;
+    private int shownLoad = -1;
 
     /// <summary>Создаёт HUD на левом контроллере игрока. Возвращает null, если префаба или руки нет.</summary>
     public static WristHud Attach(PlayerHealth owner)
@@ -109,7 +114,7 @@ public class WristHud : MonoBehaviour
             if (viewCamera == null) return;
         }
 
-        float target = ComputeVisibility();
+        float target = LevelManager.WristJammed && !ArcadeModes.Active ? 0f : ComputeVisibility();
         alpha = Mathf.MoveTowards(alpha, target, fadeSpeed * Time.unscaledDeltaTime);
         SetVisible(alpha);
         if (alpha <= 0f) return;
@@ -156,10 +161,18 @@ public class WristHud : MonoBehaviour
         }
 
         int armor = Mathf.RoundToInt(GameState.Armor * 100f);
-        if (armor != shownArmor)
+        int load = ImplantLoadout.Count;
+        bool strain = CyberStrain.Active;
+        if (armor != shownArmor || load != shownLoad || strain != shownStrain)
         {
             shownArmor = armor;
-            armorText.text = armor > 0 ? UiText.Widen($"Броня {armor}%") : string.Empty;
+            shownLoad = load;
+            shownStrain = strain;
+            string info = armor > 0 ? $"Броня {armor}%" : "";
+            string loadText = strain ? "СБОЙ ИМПЛАНТОВ" : load >= 3 ? $"Нагрузка {load}/4" : "";
+            if (loadText.Length > 0) info += (info.Length > 0 ? " / " : "") + loadText;
+            armorText.color = strain ? HpLowColor : Color.white;
+            armorText.text = UiText.Widen(info);
         }
     }
 
@@ -182,11 +195,21 @@ public class WristHud : MonoBehaviour
             eddiesText.text = UiText.Widen($"Эдди: {shownEddies}");
         }
 
-        int enemies = LevelManager.EnemiesRemaining;
-        if (enemies != shownEnemies)
+        if (Time.unscaledTime >= nextFloorStatus)
         {
-            shownEnemies = enemies;
-            enemiesText.text = enemies > 0 ? UiText.Widen($"Врагов: {enemies}") : string.Empty;
+            nextFloorStatus = Time.unscaledTime + 0.4f;
+            string objective = ArcadeModes.Active ? ArcadeModes.HudLabel : LevelManager.WristObjective(viewCamera.transform);
+            if (CampaignRoute.CanChoose(gameObject.scene.buildIndex, GameState.CurrentLevel, ArcadeModes.Active))
+            {
+                objective = GameState.Branch == CampaignBranch.Unchosen
+                    ? "Маршрут: выбор над услугами магазина"
+                    : $"Лифт: {CampaignRoute.Destination(CampaignRoute.NextCombatScene(GameState.CurrentLevel, GameState.Branch))}";
+            }
+            if (shownFloorStatus != objective)
+            {
+                shownFloorStatus = objective;
+                enemiesText.text = UiText.Widen(objective);
+            }
         }
     }
 
@@ -194,13 +217,15 @@ public class WristHud : MonoBehaviour
     {
         if (implants == null) return;
 
-        int count = Mathf.Min(implants.ImplantCount, MaxImplants);
-        for (int i = 0; i < MaxImplants; i++)
+        int next = 0;
+        for (int i = 0; i < Mathf.Min(MaxImplants,chips.Length); i++)
         {
             ImplantChip chip = chips[i];
             string name = null;
             float remaining = 0f, cooldown = 1f;
-            bool owned = i < count && implants.TryGetStatus(i, out name, out remaining, out cooldown);
+            bool owned = false;
+            while (next < implants.ImplantCount && !owned)
+                owned = implants.TryGetStatus(next++, out name, out remaining, out cooldown);
             if (owned != shownImplantOwned[i])
             {
                 shownImplantOwned[i] = owned;
@@ -211,7 +236,8 @@ public class WristHud : MonoBehaviour
 
             int seconds = Mathf.CeilToInt(remaining);
             chip.fill.fillAmount = cooldown > 0f ? 1f - Mathf.Clamp01(remaining / cooldown) : 1f;
-            if (seconds == shownImplantSeconds[i]) continue;
+            if (seconds == shownImplantSeconds[i] && shownImplantNames[i] == name) continue;
+            shownImplantNames[i] = name;
 
             shownImplantSeconds[i] = seconds;
             bool ready = seconds <= 0;

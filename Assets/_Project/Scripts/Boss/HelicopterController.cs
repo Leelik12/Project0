@@ -32,6 +32,10 @@ public class HelicopterController : MonoBehaviour
     private bool isCircling;
     private bool isDefeated;
     private int circleDirection = 1;
+    private Coroutine entry;
+    private ZeroBossReinforcement reinforcement;
+    private HelicopterBossPhases phases;
+    public int ActiveRelays => reinforcement ? reinforcement.ActiveRelays : 0;
 
     public bool IsActivated => isActivated;
     public bool IsDefeated => isDefeated;
@@ -41,7 +45,8 @@ public class HelicopterController : MonoBehaviour
         if (isActivated || !other.CompareTag("Player")) return;
 
         isActivated = true;
-        StartCoroutine(HelicopterSequence());
+        if (gunSystem != null) phases = gunSystem.GetComponent<HelicopterBossPhases>();
+        entry = StartCoroutine(HelicopterSequence());
     }
 
     private void Update()
@@ -51,11 +56,14 @@ public class HelicopterController : MonoBehaviour
         if (health != null && health.GetCurrentHp() <= 0f)
         {
             isDefeated = true;
-            StartCoroutine(EscapeAndDestroy());
-            StartCoroutine(DelayedVictory());
+            if (entry != null) StopCoroutine(entry);
+            StartCoroutine(ConcludeEncounter());
             return;
         }
 
+        if (reinforcement == null && player != null && health != null &&
+            (phases != null ? phases.Phase >= 2 : health.GetCurrentHp() <= health.maxHealth * .5f))
+            reinforcement = ZeroBossReinforcement.Begin(this);
         if (isCircling)
         {
             helicopter.RotateAround(player.position, Vector3.up, circleSpeed * circleDirection * Time.deltaTime);
@@ -94,25 +102,14 @@ public class HelicopterController : MonoBehaviour
         }
     }
 
-    private IEnumerator EscapeAndDestroy()
+    private IEnumerator ConcludeEncounter()
     {
         isCircling = false;
         if (gunSystem != null) gunSystem.DeactivateWeapons();
-
-        Vector3 target = escapePoint.position;
-        yield return RotateTo(GetCorrectedLookRotation(target - helicopter.position));
-        yield return MoveTo(target, flyOutSpeed * 1.5f, 1f);
-
-        if (audioSource != null) audioSource.Stop();
-        Destroy(hel);
-    }
-
-    private IEnumerator DelayedVictory()
-    {
-        yield return new WaitForSeconds(delayAfterDeath);
-        GameState.GameOver = true; // в меню покажется экран победы
-        GameState.ResetRun();
-        SceneManager.LoadSceneAsync(0);
+        if (reinforcement != null) reinforcement.ShutDown();
+        yield return ZeroBossFinale.Play(helicopter, hel, player, audioSource, delayAfterDeath);
+        if (GameState.TryFinishRun(won: true)) SceneManager.LoadSceneAsync(0);
+        else ZeroBossFinale.CancelCurtain();
     }
 
     private IEnumerator MoveTo(Vector3 target, float speed, float tolerance)

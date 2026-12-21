@@ -29,7 +29,7 @@ public class EnemyHealth : MonoBehaviour
         stateManager = GetComponent<EnemyStateManager>();
 
         Animator animator = stateManager != null ? stateManager.animator : null;
-        if (animator != null && animator.isHuman)
+        if (animator != null)
         {
             hitReaction = gameObject.AddComponent<EnemyHitReaction>();
             hitReaction.Init(animator);
@@ -58,6 +58,8 @@ public class EnemyHealth : MonoBehaviour
         if (hitDamageModifier != null) damage *= hitDamageModifier(point);
         currentHealth -= damage;
         bool killed = currentHealth <= 0;
+        // Lock the lethal transition before callbacks can apply damage again.
+        if (killed) isDead = true;
 
         if (!killed)
         {
@@ -69,7 +71,6 @@ public class EnemyHealth : MonoBehaviour
 
         if (killed)
         {
-            isDead = true;
             GameState.RegisterKill();
             GameEvents.RaiseEnemyKilled(this);
             if (weapon != null) weapon.DropForPlayer(); // до рэгдолла: оружие ещё в руке

@@ -51,7 +51,7 @@ public static class WeaponMods
         {
             // Урон слабеет к краю взрыва
             float falloff = Mathf.Lerp(1f, 0.4f, pair.Value / ExplosionRadius);
-            float dealt = explosionDamage * falloff;
+            float dealt = CyberStrain.ScaleDamage(explosionDamage * falloff);
 
             GameState.RegisterDamage(dealt);
             pair.Key.TakeDamage(dealt, point, (pair.Key.transform.position - point).normalized, false);

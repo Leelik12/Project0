@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.AI;
 
 /// <summary>
@@ -55,6 +55,14 @@ public class EnemyStateManager : MonoBehaviour
     private int currentPatrolIndex;
     private Transform target;
     private EnemyGun weapon;
+    private ShieldEnemy shieldBehavior;
+    private EnemyCloseCombat closeCombat;
+    private EnemyLocomotionAnimation locomotionAnimation;
+    internal EnemyTactics tactics;
+    internal bool RangedActionActive => weapon != null && weapon.IsActionActive;
+    internal bool OwnsCloseCombat => closeCombat != null;
+    internal int CloseObstructionMask => obstructionMask;
+    internal bool TacticalShotAllowed => tactics == null || tactics.ShotAllowed;
     private float stunnedUntil;
     private bool stunApplied;
     private float animatorSpeedBeforeStun = 1f;
@@ -89,13 +97,24 @@ public class EnemyStateManager : MonoBehaviour
             return;
         }
         target = player;
+        shieldBehavior = GetComponent<ShieldEnemy>();
+        var charger = GetComponent<KamikazeEnemy>();
+        var melee = GetComponentInChildren<MeleeEnemyDamager>(true);
+        if (shieldBehavior == null && (charger != null || melee != null))
+            closeCombat = new EnemyCloseCombat(this, charger, melee, obstructionMask);
 
         if (isWeapon)
         {
             controller = GetComponent<EnemyWeaponController>();
             weapon = GetComponentInChildren<EnemyGun>();
+            if (weapon != null && obstructionMask.value != 0 && closeCombat == null)
+                tactics = new EnemyTactics(this, weapon, obstructionMask);
         }
 
+        ChromeEnemyPresentation.TryApply(this, out _);
+        EnemyLocomotionAnimation.Install(this);
+        TryGetComponent(out locomotionAnimation);
+        ZeroEnemyAccent.Attach(animator);
         EnemyManager.Register(this);
         SwitchState(IdleState);
     }
@@ -108,20 +127,32 @@ public class EnemyStateManager : MonoBehaviour
             EndStun(angry: true);
         }
 
-        if (agent.isActiveAndEnabled && agent.isOnNavMesh && target != null)
+        if (shieldBehavior != null && shieldBehavior.TryControl(this)) return;
+        if (tactics != null && tactics.Tick()) return;
+        if (closeCombat != null && closeCombat.Tick(Time.time)) return;
+
+        if (agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh && target != null)
         {
             agent.destination = target.position;
         }
         CurrentState?.UpdateState(this);
     }
 
+    private void OnDisable()
+    {
+        closeCombat?.Teardown();
+        weapon?.CancelAction();
+    }
+
     private void OnDestroy()
     {
+        tactics?.Release(restoreBase: false);
         EnemyManager.Unregister(this);
     }
 
     public void SwitchState(EnemyBaseState newState)
     {
+        if (CurrentState == AttackState && newState != AttackState) weapon?.CancelAction();
         CurrentState?.ExitState(this);
         CurrentState = newState;
         CurrentState.EnterState(this);
@@ -153,7 +184,11 @@ public class EnemyStateManager : MonoBehaviour
 
     public void Die()
     {
+        tactics?.Release(restoreBase: false);
         if (stunApplied) EndStun(angry: false);
+        closeCombat?.Teardown();
+        shieldBehavior?.Interrupt();
+        weapon?.CancelAction();
         SwitchState(DeathState);
     }
 
@@ -165,10 +200,14 @@ public class EnemyStateManager : MonoBehaviour
         stunnedUntil = Mathf.Max(stunnedUntil, Time.time + duration);
         if (stunApplied) return;
 
+        tactics?.Release(restoreBase: false);
+        closeCombat?.Interrupt(Time.time);
+        shieldBehavior?.Interrupt();
+        weapon?.CancelAction();
         stunApplied = true;
         animatorSpeedBeforeStun = animator.speed;
         animator.speed = 0f;
-        if (agent.isActiveAndEnabled && agent.isOnNavMesh) agent.isStopped = true;
+        if (agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh) agent.isStopped = true;
     }
 
     private void EndStun(bool angry)
@@ -176,7 +215,7 @@ public class EnemyStateManager : MonoBehaviour
         stunApplied = false;
         stunnedUntil = 0f;
         animator.speed = animatorSpeedBeforeStun;
-        if (agent.isActiveAndEnabled && agent.isOnNavMesh) agent.isStopped = false;
+        if (agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh) agent.isStopped = false;
         if (angry) OnDamageTaken(); // очнулся злым
     }
 
@@ -208,6 +247,9 @@ public class EnemyStateManager : MonoBehaviour
         if (Physics.SphereCast(eyeOrigin, 0.1f, dir, out _, dist, obstructionMask, QueryTriggerInteraction.Ignore)) return false;
         if (Physics.CheckSphere(eyeOrigin, 0.1f, obstructionMask)) return false; // глаза внутри стены
 
+        if (CurrentState == IdleState || CurrentState == PatrolState || CurrentState == SearchState
+            || isAgroFromInfection || isTakeDamage)
+            EnemyRadio.VoiceSpotted(this);
         lastKnownPosition = headPos;
         return true;
     }
@@ -242,6 +284,7 @@ public class EnemyStateManager : MonoBehaviour
     // Animation Event в клипе атаки: если игрок отошёл — выходим из атаки
     private void CheckConditions()
     {
+        if (closeCombat != null || (tactics != null && tactics.Controls)) return;
         if (CurrentState == AttackState && DistanceToTarget() >= attackDistance)
         {
             SwitchState(AgroState);
@@ -251,7 +294,7 @@ public class EnemyStateManager : MonoBehaviour
     // Animation Event в клипе стрельбы
     private void Shoot()
     {
-        if (weapon != null) weapon.Shoot();
+        if (weapon != null && weapon.isActiveAndEnabled && TacticalShotAllowed) weapon.Shoot();
     }
 
     // Animation Event в клипах ходьбы/бега
@@ -276,7 +319,8 @@ public class EnemyStateManager : MonoBehaviour
             clip = dirtWalkClip;
         }
 
-        if (clip != null) footstepAudioSource.PlayOneShot(clip);
+        if (clip != null && (locomotionAnimation == null || locomotionAnimation.CanPlayFootstep()))
+            footstepAudioSource.PlayOneShot(clip);
     }
 
     // ---------- Отладка ----------

@@ -40,6 +40,7 @@ public enum UpgradeEffect
     AddGrenadeEmp,
     AddGrenadeSmoke,
     AddGrenadeSticky,
+    Kerenzikov,
 }
 
 public enum UpgradeRarity

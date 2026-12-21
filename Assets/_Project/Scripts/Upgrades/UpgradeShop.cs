@@ -18,7 +18,7 @@ public class UpgradeShop : MonoBehaviour
         [Tooltip("Карточка любой категории")]
         public bool anyCategory;
         public UpgradeCategory category;
-        [Tooltip("Место открывается, только если на прошлом этаже найден предмет")]
+        [Tooltip("Место открывается, если найден предмет или пройдено испытание этажа")]
         public bool requiresFoundItem;
     }
 
@@ -42,6 +42,9 @@ public class UpgradeShop : MonoBehaviour
         catalog = UpgradeCatalog.Instance;
         player = FindAnyObjectByType<PlayerHealth>();
         GameState.UpdateLevelEnd = true;
+        if (CampaignRoute.CanChoose(gameObject.scene.buildIndex, GameState.CurrentLevel, ArcadeModes.Active) &&
+            !CampaignRoutePanel.Attach(rerollButton != null ? rerollButton : healButton))
+            Debug.LogError("Не удалось создать VR-выбор маршрута: в магазине нет кнопок на Canvas.", this);
 
         foreach (Place place in places)
         {
@@ -77,7 +80,7 @@ public class UpgradeShop : MonoBehaviour
         {
             if (place.view == null || (keepSold && place.view.Sold)) continue;
 
-            if (place.requiresFoundItem && !GameState.ItemPickedUp)
+            if (place.requiresFoundItem && !GameState.ExtraShopCard)
             {
                 place.view.Show(null, UpgradeRarity.Common, 0);
                 continue;
@@ -108,7 +111,7 @@ public class UpgradeShop : MonoBehaviour
 
     private void Buy(UpgradeCardView view)
     {
-        if (view.Sold || view.IsEmpty) return;
+        if (view.Sold || view.IsEmpty || !UpgradeEffects.IsAvailable(view.Card)) return;
         if (!GameState.TrySpendEddies(view.Price))
         {
             Haptics.PulseBoth(0.2f, 0.1f); // не хватает денег
@@ -117,7 +120,10 @@ public class UpgradeShop : MonoBehaviour
 
         float power = view.Card.scalesWithRarity ? catalog.GetTier(view.Rarity).power : 1f;
         UpgradeEffects.Apply(view.Card, power);
+        if (player != null) player.SyncImplantLoadout();
         view.MarkSold();
+        GameState.RunBoughtUpgrade = true;
+        TowerSoundscape.Purchased();
         Refresh();
     }
 
@@ -125,6 +131,7 @@ public class UpgradeShop : MonoBehaviour
     {
         if (!GameState.TrySpendEddies(RerollPrice)) return;
         rerollCount++;
+        TowerSoundscape.Purchased();
         Roll(keepSold: true);
         Refresh();
     }
@@ -134,6 +141,7 @@ public class UpgradeShop : MonoBehaviour
         if (player == null || player.GetHealthPercent() >= 1f) return;
         if (!GameState.TrySpendEddies(catalog.healPrice)) return;
         player.Heal(catalog.healAmount);
+        TowerSoundscape.Purchased();
         Refresh();
     }
 
@@ -143,7 +151,9 @@ public class UpgradeShop : MonoBehaviour
     {
         foreach (Place place in places)
         {
-            if (place.view != null) place.view.RefreshPrice(GameState.Eddies);
+            if (place.view == null) continue;
+            place.view.RefreshPrice(GameState.Eddies);
+            place.view.RefreshImplantPreview();
         }
         if (eddiesText != null) eddiesText.text = UiText.Widen($"Эдди: {GameState.Eddies}");
         if (rerollText != null) rerollText.text = UiText.Widen($"Перебросить: {RerollPrice}");

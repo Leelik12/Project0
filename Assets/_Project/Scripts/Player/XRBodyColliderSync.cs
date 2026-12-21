@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// Подгоняет CharacterController под реальное положение головы в VR: высота и центр капсулы следуют за камерой.
@@ -16,6 +16,10 @@ public class XRBodyColliderSync : MonoBehaviour
     [SerializeField] private float minHeight = 0.5f;
     [SerializeField] private float maxHeight = 3.0f;
     [SerializeField] public GameObject PosBelt;
+
+    internal Transform BodyView => cameraTransform ? cameraTransform : GetComponentInChildren<Camera>(true)?.transform;
+
+    private void Start() => ChromePlayerArt.Bind(this);
 
     private void Reset()
     {

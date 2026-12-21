@@ -11,13 +11,13 @@ public class EnemyAttackState : EnemyBaseState
     {
         manager.SetSpeed(0);
         manager.animator.SetBool("isAttack", true);
-        manager.agent.acceleration = AttackAcceleration;
+        if (!manager.OwnsCloseCombat && manager.agent != null) manager.agent.acceleration = AttackAcceleration;
         manager.controller?.SetHoldAttack();
     }
 
     public override void ExitState(EnemyStateManager manager)
     {
-        manager.agent.acceleration = DefaultAcceleration;
+        if (!manager.OwnsCloseCombat && manager.agent != null) manager.agent.acceleration = DefaultAcceleration;
     }
 
     public override void UpdateState(EnemyStateManager manager)

@@ -44,7 +44,7 @@ public class PlayerImplants : MonoBehaviour
     private PlayerHealth health;
     private Implant[] implants;
     private InputAction camoButton;
-    private InputAction shortCircuitButton;
+    private InputAction shortCircuitButton, borgButton;
     private ImplantScreenEffect sandevistanEffect;
     private ImplantScreenEffect camoEffect;
     private float clock; // реальное время без пауз
@@ -59,6 +59,10 @@ public class PlayerImplants : MonoBehaviour
         shortCircuitButton = new InputAction("Short Circuit", InputActionType.Button, "<XRController>{RightHand}/{Primary2DAxisClick}");
         camoButton.Enable();
         shortCircuitButton.Enable();
+        borgButton = new InputAction("Borg Burst", InputActionType.Button, "<XRController>{LeftHand}/{Primary2DAxisClick}");
+        borgButton.Enable();
+        CyberStrain.Reset();
+        GameEvents.PlayerDamaged += OnPlayerDamaged;
 
         implants = new[]
         {
@@ -66,11 +70,16 @@ public class PlayerImplants : MonoBehaviour
             Make("Сандевистан", () => GameState.Sandevistan, SandevistanCooldown, owner.SandevistanButton.action, StartSandevistan, owner.sandevistanReadyIcon),
             Make("Камуфляж", () => GameState.OpticalCamo, OpticalCamoCooldown, camoButton, StartOpticalCamo, owner.opticalCamoReadyIcon),
             Make("Взлом", () => GameState.ShortCircuit, ShortCircuitCooldown, shortCircuitButton, ShortCircuit, owner.shortCircuitReadyIcon),
+            Make("Рывок", () => ImplantLoadout.BorgSynergy, 6f, borgButton, owner.TriggerBorgBurst, null),
+            Make("Керензиков", () => GameState.Kerenzikov, 20f, null, null, null),
         };
     }
 
     /// <summary>Сколько имплантов с перезарядкой (для наручного HUD).</summary>
     public int ImplantCount => implants != null ? implants.Length : 0;
+
+    // PlayerHealth owns the pause-safe timer/time scale for the automatic implant.
+    public void ShowKerenzikovCooldown() { if (implants != null) implants[5].ReadyAt = clock + implants[5].Cooldown; }
 
     /// <summary>
     /// Состояние импланта для HUD. Возвращает false, если имплант не куплен.
@@ -104,19 +113,29 @@ public class PlayerImplants : MonoBehaviour
     private void Update()
     {
         if (implants == null) return;
-        if (!health.IsPaused) clock += Time.unscaledDeltaTime;
-
-        foreach (Implant implant in implants)
+        if (!health.IsPaused)
         {
+            clock += Time.unscaledDeltaTime;
+            CyberStrain.Tick(Time.unscaledDeltaTime);
+        }
+
+        for (int index = 0; index < implants.Length; index++)
+        {
+            Implant implant = implants[index];
             bool ready = clock >= implant.ReadyAt;
-            if (ready && !implant.WasReady && implant.Owned()) Haptics.PulseBoth(0.25f, 0.08f); // перезарядился
+            if (ready && !implant.WasReady && implant.Owned())
+            {
+                Haptics.PulseBoth(0.25f, 0.08f);
+                if (index < 4) TowerSoundscape.ImplantReady(index);
+            }
             implant.WasReady = ready;
 
             bool pressed = implant.Button != null && implant.Button.ReadValue<float>() >= PressThreshold;
-            if (pressed && !implant.WasPressed && ready && !health.IsPaused && implant.Owned() && implant.Activate())
+            if (pressed && !implant.WasPressed && ready && !health.IsPaused && !CyberStrain.Active && implant.Owned() && implant.Activate != null && implant.Activate())
             {
                 implant.ReadyAt = clock + implant.Cooldown;
                 implant.WasReady = false;
+                if (index < 4) TowerSoundscape.ImplantActivated(index);
             }
             implant.WasPressed = pressed;
 
@@ -172,8 +191,10 @@ public class PlayerImplants : MonoBehaviour
         while (clock < end)
         {
             yield return null;
+            if (!GameState.PropitalHeal) break;
             if (!health.IsPaused) health.Heal(perSecond * Time.unscaledDeltaTime);
         }
+        TowerSoundscape.ImplantEnded(0);
     }
 
     // ---------- Сандевистан ----------
@@ -188,7 +209,7 @@ public class PlayerImplants : MonoBehaviour
     {
         health.SetSandevistan(true);
         sandevistanEffect.SetActive(true);
-        yield return WaitUnpaused(GameState.SandevistanTime);
+        yield return WaitUnpaused(GameState.SandevistanTime, () => !GameState.Sandevistan);
         health.SetSandevistan(false);
         sandevistanEffect.SetActive(false);
     }
@@ -206,9 +227,11 @@ public class PlayerImplants : MonoBehaviour
         PlayerStealth.SetInvisible(true);
         camoEffect.SetActive(true);
         // Выстрел снимает камуфляж раньше (PlayerStealth.ConsumeAmbush)
-        yield return WaitUnpaused(GameState.OpticalCamoTime, () => !PlayerStealth.IsInvisible);
+        if (ImplantLoadout.OpticsSynergy) CamouflageScan.Show(Camera.main);
+        yield return WaitUnpaused(GameState.OpticalCamoTime, () => !PlayerStealth.IsInvisible || !GameState.OpticalCamo);
         PlayerStealth.SetInvisible(false);
         camoEffect.SetActive(false);
+        TowerSoundscape.ImplantEnded(2);
     }
 
     // ---------- Короткое замыкание ----------
@@ -229,12 +252,14 @@ public class PlayerImplants : MonoBehaviour
         Vector3 from = cam.transform.position - cam.transform.up * 0.25f;
         Tracer.Spawn(from, chest, enemy: false);
 
+        LevelManager.ReportNonMelee();
         target.Stun(GameState.ShortCircuitStunTime);
         EnemyHealth targetHealth = target.GetComponent<EnemyHealth>();
         if (targetHealth != null)
         {
-            GameState.RegisterDamage(GameState.ShortCircuitDamage);
-            targetHealth.TakeDamage(GameState.ShortCircuitDamage, chest, (chest - from).normalized, false);
+            float damage = CyberStrain.ScaleDamage(GameState.ShortCircuitDamage);
+            GameState.RegisterDamage(damage);
+            targetHealth.TakeDamage(damage, chest, (chest - from).normalized, false);
         }
         return true;
     }
@@ -269,8 +294,19 @@ public class PlayerImplants : MonoBehaviour
         return best;
     }
 
+    private void OnPlayerDamaged(float damage)
+    {
+        if (PlayerHealth.Current != health || health.IsPaused ||
+            gameObject.scene.buildIndex < GameState.FirstFloorScene || health.GetCurrentHealth() <= 0f) return;
+        int occupied=ImplantLoadout.Count;
+        if (CyberStrain.Chance(occupied)>0 && CyberStrain.TryProc(occupied,damage,UnityEngine.Random.value))
+            Haptics.PulseBoth(.26f,.12f);
+    }
+
     private void OnDestroy()
     {
+        GameEvents.PlayerDamaged -= OnPlayerDamaged;
+        borgButton?.Dispose();
         PlayerStealth.SetInvisible(false); // статическое состояние не должно пережить сцену
         camoButton?.Dispose();
         shortCircuitButton?.Dispose();

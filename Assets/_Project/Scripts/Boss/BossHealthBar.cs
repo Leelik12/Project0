@@ -45,6 +45,11 @@ public class BossHealthBar : MonoBehaviour
     private float hideAt = -1f;
     private bool finished;
     private bool positioned;
+    private int shownRelays = -1;
+    private static readonly Color WardColor = new(.35f,.83f,.73f,1);
+    private static readonly string PhaseLabel = UiText.Widen("ФАЗА 2");
+    private static readonly string[] WardLabels =
+        { PhaseLabel, UiText.Widen("ЩИТ 1"), UiText.Widen("ЩИТ 2") };
 
     private void Awake()
     {
@@ -122,16 +127,20 @@ public class BossHealthBar : MonoBehaviour
     // Мигание цвета и надписи фазы после перехода
     private void UpdatePhaseFlash()
     {
-        if (Time.time > phaseFlashUntil)
+        int relayCount = Mathf.Clamp(controller.ActiveRelays, 0, 2);
+        if (shownRelays != relayCount)
         {
-            bool second = phases != null && phases.Phase >= 2;
-            phaseText.alpha = second ? 1f : 0f;
-            if (second) fillImage.color = Phase2Color;
-            return;
+            shownRelays = relayCount;
+            phaseText.text = WardLabels[relayCount];
+            phaseText.color = relayCount > 0 ? WardColor : Phase2Color;
         }
-        float blink = 0.5f + 0.5f * Mathf.Sin(Time.time * 18f);
-        phaseText.alpha = 1f;
-        fillImage.color = Color.Lerp(Phase2Color, Color.white, blink * 0.7f);
+        bool second = phases != null && phases.Phase >= 2;
+        phaseText.alpha = second || relayCount > 0 ? 1f : 0f;
+        if (relayCount > 0) { fillImage.color = WardColor; return; }
+        if (!second) { fillImage.color = Phase1Color; return; }
+        // One gradual phase accent rather than repetitive flashing close to the tracked view.
+        float accent = Mathf.Clamp01((phaseFlashUntil - Time.time) / PhaseFlashTime);
+        fillImage.color = Color.Lerp(Phase2Color, new Color(1f, .55f, .39f), accent);
     }
 
     // Полоса в сторону вертолёта, но в пределах угла обзора: по горизонту и высоте ограничиваем

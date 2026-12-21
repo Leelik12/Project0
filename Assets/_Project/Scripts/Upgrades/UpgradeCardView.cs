@@ -62,11 +62,7 @@ public class UpgradeCardView : MonoBehaviour
             titleText.text = UiText.Widen(card.title);
             titleText.color = rarity == UpgradeRarity.Common ? Color.white : tier.color;
         }
-        if (descriptionText != null)
-        {
-            string rarityLine = card.scalesWithRarity && rarity != UpgradeRarity.Common ? $"<b>{tier.name}</b>\n" : "";
-            descriptionText.text = UiText.Widen(rarityLine + card.FormatDescription(tier.power));
-        }
+        RefreshImplantPreview();
         if (iconImage != null)
         {
             iconImage.sprite = card.icon;
@@ -77,12 +73,25 @@ public class UpgradeCardView : MonoBehaviour
             frame.enabled = rarity != UpgradeRarity.Common;
             frame.effectColor = tier.color;
         }
+        ZeroCardHologram.Bind(iconImage, card, tier.color, false);
         if (buyButton != null) buyButton.interactable = true;
+    }
+
+    public void RefreshImplantPreview()
+    {
+        if (descriptionText == null || Card == null || Sold) return;
+        var tier = UpgradeCatalog.Instance.GetTier(Rarity);
+        string rarityLine = Card.scalesWithRarity && Rarity != UpgradeRarity.Common ? $"<b>{tier.name}</b>\n" : "";
+        string preview = ImplantLoadout.Describe(Card.effect);
+        string description = Card.FormatDescription(Card.scalesWithRarity ? tier.power : 1f);
+        descriptionText.text = UiText.Widen(rarityLine + description +
+            (preview.Length == 0 ? "" : $"\n<size=82%><color=#80E1D2>{preview}</color></size>"));
     }
 
     public void MarkSold()
     {
         Sold = true;
+        ZeroCardHologram.Bind(iconImage, Card, Color.grey, true);
         if (buyButton != null) buyButton.interactable = false;
         if (buyButtonText != null)
         {

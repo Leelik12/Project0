@@ -1,174 +1,175 @@
-﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
-/// <summary>
-/// Пояс игрока: магазины (тег Ammo), отпущенные внутри триггера, примагничиваются к свободному слоту.
-/// Требует BoxCollider с isTrigger на том же объекте.
-/// </summary>
+/// <summary>Stow a released, full magazine in a free belt slot. Grabbing always wins over the belt.</summary>
+[DefaultExecutionOrder(80)]
 [RequireComponent(typeof(BoxCollider))]
 public class BeltStorageXR : MonoBehaviour
 {
-    [SerializeField] private List<Transform> slotPoints;
+    [SerializeField] private List<Transform> slotPoints = new();
     [SerializeField] private bool showSlotHints = true;
-    [Tooltip("Материал подсказок слотов. Пусто — создаётся из URP Unlit (Shader.Find в билде может не найти шейдер, поэтому лучше назначить).")]
     [SerializeField] private Material slotHintMaterial;
     [SerializeField] private float magnetSpeed = 10f;
 
-    private BoxCollider triggerBox;
-    private GameObject[] storedObjects;
-    private readonly List<GameObject> slotHints = new();
+    private struct Slot
+    {
+        public XRGrabInteractable grab;
+        public Rigidbody body;
+        public RigidbodyConstraints previousConstraints;
+        public bool settled;
+    }
 
-    private void Start()
+    private BoxCollider triggerBox;
+    private Slot[] slots;
+    private GameObject[] hints;
+    private Material runtimeMaterial;
+    private readonly HashSet<XRGrabInteractable> candidates = new();
+
+    private void Awake()
     {
         triggerBox = GetComponent<BoxCollider>();
-        storedObjects = new GameObject[slotPoints.Count];
-
-        if (showSlotHints)
+        slots = new Slot[slotPoints.Count];
+        hints = new GameObject[slots.Length];
+        if (!showSlotHints) return;
+        var material = slotHintMaterial;
+        if (material == null)
         {
-            CreateSlotHints();
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) return;
+            material = runtimeMaterial = new Material(shader) { color = new Color(0, 1, 1, .6f) };
         }
-    }
-
-    private void CreateSlotHints()
-    {
-        Material hintMaterial = slotHintMaterial;
-        if (hintMaterial == null)
+        for (int i = 0; i < slots.Length; ++i)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null) return; // шейдер вырезан из билда — просто без подсказок
-            hintMaterial = new Material(shader) { color = new Color(0, 1f, 1f, 0.6f) };
-        }
-
-        foreach (Transform slot in slotPoints)
-        {
-            GameObject hint = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            if (slotPoints[i] == null) continue;
+            var hint = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             hint.name = "SlotHint";
-            hint.transform.SetParent(slot, false);
-            hint.transform.localScale = Vector3.one * 0.05f;
-            Destroy(hint.GetComponent<Collider>());
-            hint.GetComponent<Renderer>().sharedMaterial = hintMaterial;
-            slotHints.Add(hint);
-        }
-    }
-
-    private void Update()
-    {
-        // Освобождаем слот, если предмет пропал (например, магазин вставили в оружие)
-        for (int i = 0; i < storedObjects.Length; i++)
-        {
-            GameObject item = storedObjects[i];
-            if (item == null || !item.activeInHierarchy)
-            {
-                storedObjects[i] = null;
-                SetHintVisible(i, true);
-            }
+            hint.transform.SetParent(slotPoints[i], false);
+            hint.transform.localScale = Vector3.one * .05f;
+            var collider = hint.GetComponent<Collider>();
+            collider.enabled = false;
+            Destroy(collider);
+            hint.GetComponent<Renderer>().sharedMaterial = material;
+            hints[i] = hint;
         }
     }
 
     private void OnTriggerEnter(Collider other)
     {
-        XRGrabInteractable grab = other.GetComponent<XRGrabInteractable>();
-        if (grab == null || System.Array.IndexOf(storedObjects, other.gameObject) >= 0) return;
-
-        grab.selectExited.AddListener(OnItemReleasedInTrigger);
+        var grab = other.GetComponentInParent<XRGrabInteractable>();
+        if (grab == null || !grab.CompareTag("Ammo")) return;
+        candidates.RemoveWhere(x => x == null);
+        if (!candidates.Add(grab)) return;
+        grab.selectExited.AddListener(OnReleased);
     }
 
     private void OnTriggerExit(Collider other)
     {
-        XRGrabInteractable grab = other.GetComponent<XRGrabInteractable>();
-        if (grab == null) return;
-
-        grab.selectExited.RemoveListener(OnItemReleasedInTrigger);
+        var grab = other.GetComponentInParent<XRGrabInteractable>();
+        if (grab == null || !candidates.Contains(grab) || Overlaps(grab)) return;
+        Unwatch(grab);
     }
 
-    private void OnItemReleasedInTrigger(SelectExitEventArgs args)
+    private bool Overlaps(XRGrabInteractable grab)
     {
-        GameObject item = args.interactableObject.transform.gameObject;
-
-        if (!item.CompareTag("Ammo")) return;
-        if (!IsInsideTrigger(item)) return;
-        if (System.Array.IndexOf(storedObjects, item) >= 0) return;
-
-        int slotIndex = GetFirstFreeSlot();
-        if (slotIndex < 0) return;
-
-        storedObjects[slotIndex] = item;
-        StartCoroutine(MagnetToSlot(item, slotPoints[slotIndex], slotIndex));
-    }
-
-    private bool IsInsideTrigger(GameObject obj)
-    {
-        Vector3 center = transform.TransformPoint(triggerBox.center);
-        Vector3 halfExtents = Vector3.Scale(triggerBox.size, transform.lossyScale) * 0.5f;
-
-        foreach (Collider col in Physics.OverlapBox(center, halfExtents, transform.rotation))
-        {
-            if (col.gameObject == obj) return true;
-        }
+        // Release is rare. Check actual colliders rather than accepting a stale enter event;
+        // the centre can be outside the belt while the magazine still overlaps the volume.
+        var centre = transform.TransformPoint(triggerBox.center);
+        var half = Vector3.Scale(triggerBox.size, transform.lossyScale) * .5f;
+        foreach (var hit in Physics.OverlapBox(centre, half, transform.rotation, ~0, QueryTriggerInteraction.Collide))
+            if (hit.GetComponentInParent<XRGrabInteractable>() == grab) return true;
         return false;
     }
 
-    private int GetFirstFreeSlot()
+    private void OnReleased(SelectExitEventArgs args)
     {
-        for (int i = 0; i < slotPoints.Count; i++)
+        if (args.isCanceled || !(args.interactableObject is XRGrabInteractable grab) || grab.isSelected || !Overlaps(grab)) return;
+        int free = -1;
+        for (int i = 0; i < slots.Length; ++i)
         {
-            if (storedObjects[i] == null) return i;
+            if (slots[i].grab == grab) return;
+            if (free < 0 && slots[i].grab == null && slotPoints[i] != null) free = i;
         }
-        return -1;
+        if (free < 0) return;
+
+        ref Slot slot = ref slots[free];
+        slot = new Slot { grab = grab, body = grab.GetComponent<Rigidbody>() };
+        if (slot.body != null)
+        {
+            // XRI snapshots isKinematic/useGravity/transform.parent on Grab(). Overwriting those
+            // here can leave a retrieved magazine permanently kinematic or snap it back after Drop().
+            slot.previousConstraints = slot.body.constraints;
+            if (!slot.body.isKinematic)
+            {
+                slot.body.linearVelocity = Vector3.zero;
+                slot.body.angularVelocity = Vector3.zero;
+            }
+            slot.body.constraints = RigidbodyConstraints.FreezeAll;
+        }
+        grab.selectEntered.AddListener(OnTaken);
     }
 
-    private IEnumerator MagnetToSlot(GameObject item, Transform targetSlot, int slotIndex)
+    private void OnTaken(SelectEnterEventArgs args)
     {
-        XRGrabInteractable grab = item.GetComponent<XRGrabInteractable>();
-        if (grab != null) grab.selectExited.RemoveListener(OnItemReleasedInTrigger);
-
-        Rigidbody rb = item.GetComponent<Rigidbody>();
-        if (rb != null) rb.isKinematic = true;
-
-        while (item != null && Vector3.Distance(item.transform.position, targetSlot.position) > 0.01f)
-        {
-            item.transform.position = Vector3.MoveTowards(item.transform.position, targetSlot.position, Time.deltaTime * magnetSpeed);
-            item.transform.rotation = Quaternion.Lerp(item.transform.rotation, targetSlot.rotation, Time.deltaTime * magnetSpeed);
-            yield return null;
-        }
-        if (item == null) yield break;
-
-        item.transform.SetParent(targetSlot);
-        item.transform.localPosition = Vector3.zero;
-        item.transform.localRotation = Quaternion.identity;
-
-        if (grab != null) grab.selectExited.AddListener(OnItemTaken);
-        SetHintVisible(slotIndex, false);
+        for (int i = 0; i < slots.Length; ++i)
+            if (slots[i].grab == (args.interactableObject as XRGrabInteractable)) { ReleaseSlot(i); break; }
     }
 
-    private void OnItemTaken(SelectExitEventArgs args)
+    private void ReleaseSlot(int i)
     {
-        GameObject item = args.interactableObject.transform.gameObject;
-        int index = System.Array.IndexOf(storedObjects, item);
-
-        if (index >= 0)
-        {
-            storedObjects[index] = null;
-            SetHintVisible(index, true);
-        }
-
-        item.transform.SetParent(null);
-
-        Rigidbody rb = item.GetComponent<Rigidbody>();
-        if (rb != null) rb.isKinematic = false;
-
-        XRGrabInteractable grab = item.GetComponent<XRGrabInteractable>();
-        if (grab != null) grab.selectExited.RemoveListener(OnItemTaken);
+        ref Slot slot = ref slots[i];
+        if (slot.grab != null) slot.grab.selectEntered.RemoveListener(OnTaken);
+        if (slot.body != null) slot.body.constraints = slot.previousConstraints;
+        slot = default;
+        if (hints[i] != null) hints[i].SetActive(true);
     }
 
-    private void SetHintVisible(int index, bool visible)
+    // After BeltFollower.LateUpdate. Never parents to a moving XR controller, and leaves
+    // selected item poses entirely to XRI even when the player grabs mid-magnet.
+    private void LateUpdate()
     {
-        if (showSlotHints && index >= 0 && index < slotHints.Count && slotHints[index] != null)
+        for (int i = 0; i < slots.Length; ++i)
         {
-            slotHints[index].SetActive(visible);
+            ref Slot s = ref slots[i];
+            if (s.grab == null)
+            {
+                if (s.settled) ReleaseSlot(i);
+                continue;
+            }
+            if (!s.grab.isActiveAndEnabled || s.grab.isSelected || slotPoints[i] == null)
+            {
+                ReleaseSlot(i);
+                continue;
+            }
+            var item = s.grab.transform;
+            var anchor = slotPoints[i];
+            if (!s.settled)
+            {
+                var pos = Vector3.MoveTowards(item.position, anchor.position, Mathf.Max(.1f, magnetSpeed) * Time.deltaTime);
+                item.SetPositionAndRotation(pos, Quaternion.Slerp(item.rotation, anchor.rotation, Time.deltaTime * magnetSpeed));
+                if ((pos - anchor.position).sqrMagnitude > .0001f) continue;
+                s.settled = true;
+                if (hints[i] != null) hints[i].SetActive(false);
+                PracticeTutorial.MagazineStored();
+            }
+            item.SetPositionAndRotation(anchor.position, anchor.rotation);
         }
     }
+
+    private void Unwatch(XRGrabInteractable grab)
+    {
+        if (grab != null) grab.selectExited.RemoveListener(OnReleased);
+        candidates.Remove(grab);
+    }
+
+    private void OnDisable()
+    {
+        foreach (var grab in candidates) if (grab != null) grab.selectExited.RemoveListener(OnReleased);
+        candidates.Clear();
+        if (slots == null) return;
+        for (int i = 0; i < slots.Length; ++i) ReleaseSlot(i);
+    }
+
+    private void OnDestroy() { if (runtimeMaterial != null) Destroy(runtimeMaterial); }
 }

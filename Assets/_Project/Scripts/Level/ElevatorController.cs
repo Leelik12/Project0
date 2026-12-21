@@ -11,7 +11,8 @@ public class ElevatorController : SceneLoaderBase
 
     protected override void OnBeforeLoad()
     {
-        GameState.CurrentLevel = CurrentBuildScene;
+        int actualScene = gameObject.scene.buildIndex;
+        GameState.CurrentLevel = CampaignRoute.IsCombatScene(actualScene) ? actualScene : CurrentBuildScene;
         GameState.ResetPerLevelFlags();
     }
 }

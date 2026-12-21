@@ -8,6 +8,7 @@ public static class UpgradeEffects
 {
     public static void Apply(UpgradeCardData card, float power)
     {
+        ImplantLoadout.ClearSlot(ImplantLoadout.SlotOf(card.effect));
         float v = card.value * power;
         switch (card.effect)
         {
@@ -50,13 +51,16 @@ public static class UpgradeEffects
                 GameState.SandevistanTimeSlower = card.secondaryValue;
                 break;
             case UpgradeEffect.Katana: GameState.Katana = true; break;
+            case UpgradeEffect.Kerenzikov: GameState.Kerenzikov = true; break;
             case UpgradeEffect.StrongArms:
                 GameState.StrongArms = true;
                 GameState.StrongArmsMultiplier += v / 100f;
+                if (ImplantLoadout.BorgSynergy) GameState.CyborgAchieved = true;
                 break;
             case UpgradeEffect.StrongLegs:
                 GameState.StrongLegs = true;
                 GameState.StrongLegsMultiplier += v / 100f;
+                if (ImplantLoadout.BorgSynergy) GameState.CyborgAchieved = true;
                 break;
             case UpgradeEffect.OpticalCamo:
                 GameState.OpticalCamo = true;
@@ -96,6 +100,7 @@ public static class UpgradeEffects
             case UpgradeEffect.Propital: return !GameState.PropitalHeal;
             case UpgradeEffect.Sandevistan: return !GameState.Sandevistan;
             case UpgradeEffect.Katana: return !GameState.Katana;
+            case UpgradeEffect.Kerenzikov: return !GameState.Kerenzikov;
             case UpgradeEffect.OpticalCamo: return !GameState.OpticalCamo;
             case UpgradeEffect.ShortCircuit: return !GameState.ShortCircuit;
             case UpgradeEffect.Armor: return GameState.Armor < GameState.MaxArmor;

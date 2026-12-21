@@ -1,24 +1,18 @@
-﻿/// <summary>Лифт в магазине апгрейдов: когда магазин открыт (UpgradeShop), везёт на следующий этаж (CurrentLevel + 1).</summary>
+﻿/// <summary>Лифт магазина: везёт по маршруту кампании после явного выбора на развилке.</summary>
 public class UpdateLiftController : SceneLoaderBase
 {
-    private int nextLevelIndex;
+    protected override int TargetSceneIndex => CampaignRoute.NextCombatScene(GameState.CurrentLevel, GameState.Branch);
 
-    private void Start()
-    {
-        nextLevelIndex = GameState.CurrentLevel + 1;
-    }
+    protected override bool CanEnter() => GameState.UpdateLevelEnd && !ArcadeModes.Active;
 
-    protected override int TargetSceneIndex => nextLevelIndex;
-
-    protected override bool CanEnter() => GameState.UpdateLevelEnd;
-
-    protected override bool CanDepart() => true;
+    protected override bool CanDepart() => TargetSceneIndex >= 0;
 
     protected override void OnBeforeLoad()
     {
-        GameState.CurrentLevel = nextLevelIndex;
+        GameState.CurrentLevel = TargetSceneIndex;
         GameState.UpdateLevelEnd = false;
         GameState.ItemPickedUp = false;
+        GameState.FloorChallengeReward = false;
         GameState.ResetPerLevelFlags();
     }
 }

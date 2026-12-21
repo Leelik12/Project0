@@ -19,7 +19,7 @@ public class MusicSettings : ScriptableObject
     public AudioClip combatClip;
 
     [Header("Вывод")]
-    [Tooltip("Группа микшера «Environment» — слайдер громкости в настройках продолжает работать. Пусто — берётся у музыки сцены")]
+    [Tooltip("Отдельная группа Music, независимая от громкости окружения.")]
     public AudioMixerGroup mixerGroup;
     [Range(0f, 1f)] public float baseVolume = 0.6f;
 

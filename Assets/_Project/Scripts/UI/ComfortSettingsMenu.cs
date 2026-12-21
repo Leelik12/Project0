@@ -22,6 +22,7 @@ public class ComfortSettingsMenu : MonoBehaviour
 
     private void Start()
     {
+        VRComfortPanel.Build(SnapTurnCheck, ApplyToRig);
         UpdateChecks();
     }
 
@@ -56,11 +57,16 @@ public class ComfortSettingsMenu : MonoBehaviour
     private static void Init()
     {
         ApplyToRig();
-        SceneManager.sceneLoaded += (_, _) => ApplyToRig();
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+        SceneManager.sceneLoaded += OnSceneLoaded;
     }
+
+    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => ApplyToRig();
 
     private static void ApplyToRig()
     {
+        foreach (var rig in FindObjectsByType<Unity.XR.CoreUtils.XROrigin>(FindObjectsSortMode.None))
+            VRComfortProfile.ApplyRig(rig);
         foreach (var manager in FindObjectsByType<ControllerInputActionManager>(FindObjectsSortMode.None))
         {
             manager.smoothTurnEnabled = GameState.SmoothTurn;
