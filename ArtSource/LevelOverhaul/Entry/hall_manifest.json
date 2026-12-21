@@ -1,0 +1,105 @@
+{
+  "EN07_InspectionBooth": {
+    "parts": [
+      "EN07_InspectionBooth_Chassis"
+    ],
+    "triangles": 8084,
+    "size_blender_xyz": [
+      2.4,
+      1.73,
+      2.272
+    ],
+    "materials": [
+      "E7_AT_Amber",
+      "E7_AT_Cyan",
+      "E7_CS_SteelOcher",
+      "E7_CS_SteelPetrol",
+      "E7_EN07_Press",
+      "E7_Q7_BrushedAlloy",
+      "E7_Q7_PowderCoat",
+      "E7_Q7_Rubber"
+    ],
+    "fbx_bytes": 181580
+  },
+  "EN07_BeltServiceDrive": {
+    "parts": [
+      "EN07_BeltServiceDrive_Chassis",
+      "EN07_BeltServiceDrive_BeltShroud"
+    ],
+    "triangles": 2918,
+    "size_blender_xyz": [
+      0.866,
+      0.44,
+      0.479
+    ],
+    "materials": [
+      "E7_CS_SteelOcher",
+      "E7_EN07_Press",
+      "E7_Q7_BrushedAlloy",
+      "E7_Q7_PowderCoat",
+      "E7_Q7_Rubber"
+    ],
+    "fbx_bytes": 78220
+  },
+  "EN07_WallPowerIsolator": {
+    "parts": [
+      "EN07_WallPowerIsolator_Chassis",
+      "EN07_WallPowerIsolator_ServiceDoor"
+    ],
+    "triangles": 4210,
+    "size_blender_xyz": [
+      0.754,
+      0.67,
+      0.983
+    ],
+    "materials": [
+      "E7_AT_Amber",
+      "E7_CS_SteelOcher",
+      "E7_CS_SteelPetrol",
+      "E7_EN07_Press",
+      "E7_Q7_BrushedAlloy",
+      "E7_Q7_PowderCoat",
+      "E7_Q7_Rubber"
+    ],
+    "fbx_bytes": 113020
+  },
+  "EN07_MobileQueueBarrier": {
+    "parts": [
+      "EN07_MobileQueueBarrier_Chassis"
+    ],
+    "triangles": 1764,
+    "size_blender_xyz": [
+      1.702,
+      0.539,
+      0.958
+    ],
+    "materials": [
+      "E7_AT_Amber",
+      "E7_CS_SteelOcher",
+      "E7_CS_SteelPetrol",
+      "E7_Q7_BrushedAlloy",
+      "E7_Q7_PowderCoat"
+    ],
+    "fbx_bytes": 54844
+  },
+  "EN07_SecurityHangingSign": {
+    "parts": [
+      "EN07_SecurityHangingSign_Chassis"
+    ],
+    "triangles": 2574,
+    "size_blender_xyz": [
+      2.16,
+      0.237,
+      0.816
+    ],
+    "materials": [
+      "E7_AT_Cyan",
+      "E7_CS_SteelPetrol",
+      "E7_EN07_Press",
+      "E7_Q7_BrushedAlloy",
+      "E7_Q7_PowderCoat",
+      "E7_Q7_Rubber"
+    ],
+    "fbx_bytes": 72844
+  }
+}

@@ -1,0 +1,371 @@
+{
+  "floors": [
+    {
+      "scene": "TheFirstLevel",
+      "props": [
+        {
+          "set": "Entry",
+          "model": "EN07_InspectionTunnel",
+          "position": {
+            "x": 22.81,
+            "y": -189,
+            "z": -21.42
+          },
+          "yaw": 90,
+          "eye": {
+            "x": 25.9,
+            "y": -187.65,
+            "z": -19.05
+          },
+          "accent": true,
+          "scale": 1,
+          "grounded": true
+        },
+        {
+          "set": "Entry",
+          "model": "EN07_RollerSorter",
+          "position": {
+            "x": 22.81,
+            "y": -189,
+            "z": -24.13
+          },
+          "yaw": 90,
+          "eye": {
+            "x": 25.55,
+            "y": -187.63,
+            "z": -23.25
+          },
+          "scale": 1,
+          "grounded": true
+        },
+        {
+          "set": "Entry",
+          "model": "EN07_SplitGate",
+          "position": {
+            "x": 22.19,
+            "y": -189,
+            "z": -15.15
+          },
+          "yaw": 90,
+          "eye": {
+            "x": 25.4,
+            "y": -187.65,
+            "z": -14.05
+          },
+          "scale": 1,
+          "grounded": true
+        },
+        {
+          "set": "Street",
+          "model": "ST08_WallAirReturn",
+          "position": {
+            "x": 7.55,
+            "y": -188.67,
+            "z": -9.75
+          },
+          "yaw": 0,
+          "eye": {
+            "x": 5.25,
+            "y": -187.72,
+            "z": -6.45
+          },
+          "scale": 1,
+          "grounded": false
+        },
+        {
+          "set": "Street",
+          "model": "ST08_PublicIntercom",
+          "position": {
+            "x": 8.61,
+            "y": -188.45,
+            "z": -9.72
+          },
+          "yaw": 0,
+          "eye": {
+            "x": 7.55,
+            "y": -187.75,
+            "z": -6.35
+          },
+          "scale": 1,
+          "grounded": false
+        }
+      ],
+      "roster": []
+    },
+    {
+      "scene": "Basement",
+      "props": [
+        {
+          "set": "Basement",
+          "model": "B01_NarrowRack",
+          "position": {
+            "x": -56.22,
+            "y": 35.35,
+            "z": 55.38
+          },
+          "yaw": 90,
+          "eye": {
+            "x": -53.85,
+            "y": 36.73,
+            "z": 54.1
+          },
+          "scale": 1,
+          "grounded": true,
+          "replace": "Reinforced server rack"
+        },
+        {
+          "set": "Basement",
+          "model": "B04_CableLadder",
+          "position": {
+            "x": -52.64,
+            "y": 38.09,
+            "z": 58.74
+          },
+          "yaw": 0,
+          "eye": {
+            "x": -54.14,
+            "y": 36.94,
+            "z": 55.9
+          },
+          "scale": 1,
+          "grounded": false
+        },
+        {
+          "set": "Basement",
+          "model": "B08_CellPack",
+          "position": {
+            "x": -55.68,
+            "y": 35.35,
+            "z": 62.92
+          },
+          "yaw": 90,
+          "eye": {
+            "x": -53.7,
+            "y": 36.6,
+            "z": 61.1
+          },
+          "scale": 1,
+          "grounded": true,
+          "replace": "Serviced power cell carrier"
+        }
+      ],
+      "roster": [
+        {
+          "prefab": "EnemyWithPistol1",
+          "near": {
+            "x": -53.6,
+            "y": 35.37,
+            "z": 58.25
+          },
+          "branch": "server"
+        },
+        {
+          "prefab": "EnemyWithMeeleWeapon1",
+          "near": {
+            "x": -45.55,
+            "y": 35.37,
+            "z": 62.2
+          },
+          "branch": "service"
+        }
+      ]
+    },
+    {
+      "scene": "HighFloor",
+      "props": [
+        {
+          "set": "HighFloor",
+          "model": "HF05_ConferenceSpine",
+          "position": {
+            "x": -114.5,
+            "y": 708.87,
+            "z": 35.88
+          },
+          "yaw": 0,
+          "eye": {
+            "x": -114.8,
+            "y": 710.25,
+            "z": 34.4
+          },
+          "scale": 1,
+          "grounded": true
+        },
+        {
+          "set": "HighFloor",
+          "model": "HF09_SleeperCapsule",
+          "position": {
+            "x": -138.35,
+            "y": 708.8,
+            "z": 33.78
+          },
+          "yaw": 0,
+          "eye": {
+            "x": -137,
+            "y": 710.2,
+            "z": 35.8
+          },
+          "scale": 1,
+          "grounded": true,
+          "accent": true
+        }
+      ],
+      "roster": []
+    },
+    {
+      "scene": "Atrium",
+      "props": [
+        {
+          "set": "Atrium",
+          "model": "A7_ClinicReturns",
+          "position": {
+            "x": 2.76,
+            "y": 1.056,
+            "z": 11.31
+          },
+          "yaw": -90,
+          "eye": {
+            "x": 0.62,
+            "y": 1.51,
+            "z": 10.05
+          },
+          "scale": 1,
+          "grounded": false
+        },
+        {
+          "set": "Atrium",
+          "model": "A7_LineAssist",
+          "position": {
+            "x": 10.12,
+            "y": 1.095,
+            "z": 18.48
+          },
+          "yaw": -90,
+          "eye": {
+            "x": 7.85,
+            "y": 1.52,
+            "z": 17.4
+          },
+          "scale": 1,
+          "grounded": false
+        },
+        {
+          "set": "Atrium",
+          "model": "A7_D9LineCarrier",
+          "position": {
+            "x": 9.87,
+            "y": 0.018,
+            "z": 23.13
+          },
+          "yaw": -90,
+          "eye": {
+            "x": 7.62,
+            "y": 1.51,
+            "z": 21.9
+          },
+          "scale": 1,
+          "grounded": true
+        },
+        {
+          "set": "Atrium",
+          "model": "A7_InterchangeMap",
+          "position": {
+            "x": -10.272,
+            "y": 3.83,
+            "z": 17.92
+          },
+          "yaw": 90,
+          "eye": {
+            "x": -8.23,
+            "y": 4.52,
+            "z": 16.3
+          },
+          "scale": 1,
+          "grounded": false
+        }
+      ],
+      "roster": [
+        {
+          "prefab": "EnemyWithPistol1",
+          "near": {
+            "x": -7.75,
+            "y": 3,
+            "z": 14.4
+          }
+        },
+        {
+          "prefab": "EnemyWithMeeleWeapon1",
+          "near": {
+            "x": 2.3,
+            "y": 0,
+            "z": 17.3
+          }
+        }
+      ]
+    },
+    {
+      "scene": "HappyRoomAndSmallBossfight",
+      "props": [
+        {
+          "set": "Finale",
+          "model": "K04_PhaseDesk",
+          "position": {
+            "x": -42.35,
+            "y": -5.8,
+            "z": 32.65
+          },
+          "yaw": 180,
+          "eye": {
+            "x": -42.15,
+            "y": -4.36,
+            "z": 30.05
+          },
+          "scale": 1,
+          "grounded": true,
+          "accent": true
+        },
+        {
+          "set": "Finale",
+          "model": "K04_CoolantCart",
+          "position": {
+            "x": -42.7,
+            "y": -5.8,
+            "z": 28.1
+          },
+          "yaw": 180,
+          "eye": {
+            "x": -44.9,
+            "y": -4.37,
+            "z": 26.5
+          },
+          "scale": 1,
+          "grounded": true
+        }
+      ],
+      "roster": []
+    },
+    {
+      "scene": "BossFight",
+      "props": [
+        {
+          "set": "Finale",
+          "model": "Roof_ExhaustCassette",
+          "position": {
+            "x": 382.55,
+            "y": -418.53,
+            "z": 93.15
+          },
+          "yaw": 0,
+          "eye": {
+            "x": 384.74,
+            "y": -417.1,
+            "z": 95.3
+          },
+          "scale": 1,
+          "grounded": true,
+          "accent": true
+        }
+      ],
+      "roster": []
+    }
+  ]
+}

@@ -1,0 +1,297 @@
+{
+  "B01_NarrowRack": {
+    "meshes": 1,
+    "triangles": 19324,
+    "width_m": 0.68,
+    "depth_m": 0.78,
+    "height_m": 1.997,
+    "part_pivots": {},
+    "unity_materials": [
+      "Q7_Rubber",
+      "Q7_BrushedAlloy",
+      "CS_SteelPetrol",
+      "CS_PatchDeck",
+      "Q7_PowderCoat",
+      "Q7_ABS",
+      "AT_Cyan",
+      "AT_Amber",
+      "BS_ServicePlates"
+    ],
+    "bytes": 325884
+  },
+  "B02_TwinRack": {
+    "meshes": 2,
+    "triangles": 37852,
+    "width_m": 1.22,
+    "depth_m": 0.79,
+    "height_m": 1.897,
+    "part_pivots": {
+      "PatchField": [
+        0.0,
+        -0.30000001192092896,
+        1.7699999809265137
+      ]
+    },
+    "unity_materials": [
+      "Q7_Rubber",
+      "Q7_BrushedAlloy",
+      "CS_SteelPetrol",
+      "CS_PatchDeck",
+      "Q7_PowderCoat",
+      "Q7_ABS",
+      "AT_Cyan",
+      "AT_Amber",
+      "BS_ServicePlates"
+    ],
+    "bytes": 623500
+  },
+  "B03_BladeDrawer": {
+    "meshes": 3,
+    "triangles": 3378,
+    "width_m": 0.548,
+    "depth_m": 0.593,
+    "height_m": 0.184,
+    "part_pivots": {
+      "LeftEjectLatch": [
+        -0.19300000369548798,
+        -0.2630000114440918,
+        0.07999999821186066
+      ],
+      "RightEjectLatch": [
+        0.19300000369548798,
+        -0.2630000114440918,
+        0.07999999821186066
+      ]
+    },
+    "unity_materials": [
+      "Q7_BrushedAlloy",
+      "CS_SteelPetrol",
+      "Q7_PowderCoat",
+      "BS_ServicePlates",
+      "CS_SteelOcher",
+      "Q7_ABS"
+    ],
+    "bytes": 87164
+  },
+  "B04_CableLadder": {
+    "meshes": 1,
+    "triangles": 4870,
+    "width_m": 0.376,
+    "depth_m": 1.887,
+    "height_m": 0.21,
+    "part_pivots": {},
+    "unity_materials": [
+      "CS_PatchDeck",
+      "Q7_BrushedAlloy",
+      "Q7_ABS",
+      "Q7_Rubber",
+      "CS_SteelOcher",
+      "CS_SteelPetrol",
+      "BS_ServicePlates"
+    ],
+    "bytes": 127612
+  },
+  "B05_IsolationBoard": {
+    "meshes": 2,
+    "triangles": 2104,
+    "width_m": 0.6,
+    "depth_m": 0.617,
+    "height_m": 1.4,
+    "part_pivots": {
+      "DisconnectHandle": [
+        0.0,
+        -0.22699999809265137,
+        0.6600000262260437
+      ]
+    },
+    "unity_materials": [
+      "CS_SteelPetrol",
+      "CS_PatchDeck",
+      "Q7_PowderCoat",
+      "BS_ServicePlates",
+      "Q7_CRTGlass",
+      "Q7_ABS",
+      "AT_Cyan",
+      "AT_Amber",
+      "Q7_BrushedAlloy",
+      "CS_SteelOcher",
+      "Q7_Rubber"
+    ],
+    "bytes": 73180
+  },
+  "B06_BatteryCart": {
+    "meshes": 1,
+    "triangles": 3134,
+    "width_m": 0.69,
+    "depth_m": 0.534,
+    "height_m": 0.889,
+    "part_pivots": {},
+    "unity_materials": [
+      "CS_SteelPetrol",
+      "Q7_BrushedAlloy",
+      "Q7_Rubber",
+      "CS_PatchDeck",
+      "CS_SteelOcher",
+      "BS_ServicePlates"
+    ],
+    "bytes": 81036
+  },
+  "B07_ChargeDock": {
+    "meshes": 2,
+    "triangles": 4576,
+    "width_m": 0.737,
+    "depth_m": 0.56,
+    "height_m": 1.322,
+    "part_pivots": {
+      "Umbilical": [
+        0.0,
+        0.10000000149011612,
+        0.9200000166893005
+      ]
+    },
+    "unity_materials": [
+      "Q7_Rubber",
+      "Q7_BrushedAlloy",
+      "CS_PatchDeck",
+      "CS_SteelPetrol",
+      "CS_SteelOcher",
+      "Q7_PowderCoat",
+      "BS_ServicePlates",
+      "Q7_ABS",
+      "AT_Cyan"
+    ],
+    "bytes": 107308
+  },
+  "B08_CellPack": {
+    "meshes": 2,
+    "triangles": 1094,
+    "width_m": 0.399,
+    "depth_m": 0.289,
+    "height_m": 0.377,
+    "part_pivots": {
+      "FoldCarryGrip": [
+        0.0,
+        0.0,
+        0.2980000078678131
+      ]
+    },
+    "unity_materials": [
+      "Q7_Rubber",
+      "CS_SteelOcher",
+      "CS_SteelPetrol",
+      "Q7_BrushedAlloy",
+      "Q7_ABS",
+      "BS_ServicePlates"
+    ],
+    "bytes": 50780
+  },
+  "B09_ReworkBench": {
+    "meshes": 2,
+    "triangles": 4812,
+    "width_m": 1.58,
+    "depth_m": 0.7,
+    "height_m": 1.416,
+    "part_pivots": {
+      "ViseJaw": [
+        0.3799999952316284,
+        0.11500000208616257,
+        0.925000011920929
+      ]
+    },
+    "unity_materials": [
+      "CS_SteelPetrol",
+      "Q7_Rubber",
+      "CS_PatchDeck",
+      "Q7_PowderCoat",
+      "Q7_BrushedAlloy",
+      "BS_ServicePlates",
+      "CS_SteelOcher"
+    ],
+    "bytes": 122892
+  },
+  "B10_ValveManifold": {
+    "meshes": 2,
+    "triangles": 3138,
+    "width_m": 1.02,
+    "depth_m": 0.344,
+    "height_m": 0.75,
+    "part_pivots": {
+      "ReturnValveWheel": [
+        0.0,
+        -0.20999999344348907,
+        0.5099999904632568
+      ]
+    },
+    "unity_materials": [
+      "CS_SteelPetrol",
+      "CS_PatchDeck",
+      "Q7_BrushedAlloy",
+      "CS_SteelOcher",
+      "BS_ServicePlates",
+      "Q7_CRTGlass",
+      "AT_Cyan"
+    ],
+    "bytes": 89804
+  },
+  "B11_SumpPump": {
+    "meshes": 2,
+    "triangles": 2458,
+    "width_m": 0.78,
+    "depth_m": 0.585,
+    "height_m": 0.572,
+    "part_pivots": {
+      "IntakeHose": [
+        -0.15000000596046448,
+        -0.18000000715255737,
+        0.23499999940395355
+      ]
+    },
+    "unity_materials": [
+      "CS_PatchDeck",
+      "CS_SteelPetrol",
+      "Q7_BrushedAlloy",
+      "CS_SteelOcher",
+      "Q7_ABS",
+      "Q7_PowderCoat",
+      "BS_ServicePlates",
+      "Q7_Rubber"
+    ],
+    "bytes": 78684
+  },
+  "B12_ServiceGate": {
+    "meshes": 4,
+    "triangles": 4612,
+    "width_m": 1.826,
+    "depth_m": 0.312,
+    "height_m": 2.16,
+    "part_pivots": {
+      "PortLeaf": [
+        -0.40700000524520874,
+        0.01899999938905239,
+        0.0
+      ],
+      "StarboardLeaf": [
+        0.40700000524520874,
+        0.01899999938905239,
+        0.0
+      ],
+      "StatusLatch": [
+        0.8199999928474426,
+        -0.10000000149011612,
+        1.2000000476837158
+      ]
+    },
+    "unity_materials": [
+      "CS_SteelPetrol",
+      "CS_PatchDeck",
+      "Q7_BrushedAlloy",
+      "Q7_ABS",
+      "CS_SteelOcher",
+      "BS_ServicePlates",
+      "Q7_PowderCoat",
+      "Q7_CRTGlass",
+      "AT_Amber"
+    ],
+    "bytes": 119756
+  }
+}
