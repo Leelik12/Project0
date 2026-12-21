@@ -1,4 +1,4 @@
-﻿using NUnit.Framework;
+using NUnit.Framework;
 
 /// <summary>Состояние забега: эдди, сброс забега, сохранение и загрузка.</summary>
 public class GameStateTests
@@ -169,6 +169,7 @@ public class GameStateTests
     [TestCase(2, 1)]
     [TestCase(4, 3)]
     [TestCase(6, 5)]
+    [TestCase(GameState.AtriumScene, 3)]
     [TestCase(99, 5)]
     public void CurrentFloor_IsClampedToFloorCount(int level, int floor)
     {

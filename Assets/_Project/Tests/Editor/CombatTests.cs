@@ -48,6 +48,39 @@ public class CombatTests
     }
 
     [Test]
+    public void LethalHitSubscriber_CannotReenterKill()
+    {
+        EnemyHealth enemy = Enemy();
+        int lethalHits = 0;
+        int kills = 0;
+        bool observedDead = false;
+        void Hit(EnemyHitInfo hit)
+        {
+            if (hit.Enemy != enemy || !hit.Killed) return;
+            lethalHits++;
+            observedDead = enemy.IsDead;
+            if (lethalHits == 1) enemy.TakeDamage(1f);
+        }
+        void Killed(EnemyHealth killed)
+        {
+            if (killed == enemy) kills++;
+        }
+        GameEvents.EnemyHit += Hit;
+        GameEvents.EnemyKilled += Killed;
+        try { enemy.TakeDamage(125f); }
+        finally
+        {
+            GameEvents.EnemyHit -= Hit;
+            GameEvents.EnemyKilled -= Killed;
+        }
+        Assert.IsTrue(observedDead);
+        Assert.AreEqual(1, lethalHits);
+        Assert.AreEqual(1, kills);
+        Assert.AreEqual(1, GameState.RunKills);
+        Assert.AreEqual(-25f, enemy.currentHealth);
+    }
+
+    [Test]
     public void DeadEnemy_IgnoresDamageAndHealing()
     {
         EnemyHealth enemy = Enemy();

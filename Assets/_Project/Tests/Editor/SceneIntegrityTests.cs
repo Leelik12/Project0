@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -64,7 +64,7 @@ public class SceneIntegrityTests
     [Test]
     public void BuildSettings_ContainAllScenesInOrder()
     {
-        string[] expected = { "LobbyScene", "Lobby", "TheFirstLevel", "Basement", "HighFloor", "HappyRoomAndSmallBossfight", "BossFight" };
+        string[] expected = { "LobbyScene", "Lobby", "TheFirstLevel", "Basement", "HighFloor", "HappyRoomAndSmallBossfight", "BossFight", "Atrium" };
         EditorBuildSettingsScene[] scenes = EditorBuildSettings.scenes;
         Assert.AreEqual(expected.Length, scenes.Length);
         for (int i = 0; i < expected.Length; i++)
